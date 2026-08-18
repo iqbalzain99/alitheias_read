@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
@@ -32,6 +33,7 @@ import com.miz.alitheiasread.ui.library.FavoritesScreen
 import com.miz.alitheiasread.ui.library.LibraryScreen
 import com.miz.alitheiasread.ui.reader.ReaderScreen
 import com.miz.alitheiasread.ui.search.SearchScreen
+import com.miz.alitheiasread.ui.stats.StatsScreen
 import com.miz.alitheiasread.ui.theme.AlitheiasReadTheme
 
 class AppContainer(context: Context) {
@@ -99,6 +101,9 @@ fun AlitheiasReadApp(repository: BookRepository) {
             composable(AppTab.SEARCH.route) {
                 SearchScreen(repository)
             }
+            composable(AppTab.STATS.route) {
+                StatsScreen(repository)
+            }
             composable("detail/{bookId}") { entry ->
                 val bookId = entry.arguments?.getString("bookId")?.toLongOrNull() ?: return@composable
                 BookDetailScreen(
@@ -123,7 +128,8 @@ fun AlitheiasReadApp(repository: BookRepository) {
 enum class AppTab(val label: String, val icon: ImageVector, val route: String) {
     LIBRARY("Library", Icons.Filled.Home, "library"),
     FAVORITES("Favorites", Icons.Filled.Favorite, "favorites"),
-    SEARCH("Search", Icons.Filled.Search, "search");
+    SEARCH("Search", Icons.Filled.Search, "search"),
+    STATS("Stats", Icons.Filled.DateRange, "stats");
 
     companion object {
         fun fromRoute(route: String?): AppTab? = entries.firstOrNull { it.route == route }

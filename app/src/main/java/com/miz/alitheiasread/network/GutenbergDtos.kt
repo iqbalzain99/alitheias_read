@@ -20,9 +20,11 @@ data class GutenbergBook(
         get() = authors.firstOrNull()?.name ?: "Unknown"
 
     val plainTextUrl: String?
-        get() = formats.entries
-            .firstOrNull { it.key.startsWith("text/plain") }
-            ?.value
+        get() {
+            val text = formats.entries.filter { it.key.startsWith("text/plain") }
+            return text.firstOrNull { it.value.startsWith("https://") }?.value
+                ?: text.firstOrNull()?.value
+        }
 
     val coverImageUrl: String?
         get() = formats.entries

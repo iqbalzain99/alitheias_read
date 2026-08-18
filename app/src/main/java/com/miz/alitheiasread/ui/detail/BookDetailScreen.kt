@@ -1,6 +1,7 @@
 package com.miz.alitheiasread.ui.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,17 +20,21 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,8 +48,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookRepository
+import com.miz.alitheiasread.data.BookStatus
 import com.miz.alitheiasread.ui.components.RatingStars
+import com.miz.alitheiasread.ui.components.formatDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -61,13 +68,34 @@ fun BookDetailScreen(
     val scope = rememberCoroutineScope()
     var showDelete by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
+    var review by remember { mutableStateOf("") }
 
-    LaunchedEffect(bookId) { note = book?.note ?: "" }
+    var timerRunning by remember { mutableStateOf(false) }
+    var timerStart by remember { mutableLongStateOf(0L) }
+    var liveMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(bookId) {
+        note = book?.note ?: ""
+        review = book?.review ?: ""
+    }
     LaunchedEffect(note, bookId) {
         val b = book ?: return@LaunchedEffect
         if (note != b.note) {
             delay(500)
             repository.update(b.copy(note = note))
+        }
+    }
+    LaunchedEffect(review, bookId) {
+        val b = book ?: return@LaunchedEffect
+        if (review != b.review) {
+            delay(500)
+            repository.update(b.copy(review = review))
+        }
+    }
+    LaunchedEffect(timerRunning) {
+        while (timerRunning) {
+            delay(1000)
+            liveMs = System.currentTimeMillis() - timerStart
         }
     }
 
@@ -78,6 +106,8 @@ fun BookDetailScreen(
         }
         return
     }
+
+    val readable = b.readUrl != null || b.fileUri != null
 
     Scaffold(
         topBar = {
@@ -138,6 +168,28 @@ fun BookDetailScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                statusChips().forEach { (status, label) ->
+                    FilterChip(
+                        selected = b.status == status,
+                        onClick = {
+                            scope.launch {
+                                val now = System.currentTimeMillis()
+                                repository.update(
+                                    b.copy(
+                                        status = status,
+                                        startedAt = if (status == BookStatus.READING) b.startedAt ?: now else b.startedAt,
+                                        finishedAt = if (status == BookStatus.FINISHED) b.finishedAt ?: now else b.finishedAt
+                                    )
+                                )
+                            }
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RatingStars(b.rating) { r ->
@@ -157,19 +209,67 @@ fun BookDetailScreen(
 
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Notes") },
-                minLines = 3,
+                value = review,
+                onValueChange = { review = it },
+                label = { Text("Review") },
+                minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(24.dp))
-            Button(
-                onClick = onRead,
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Notes") },
+                minLines = 2,
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (b.progress > 0f) "Resume reading" else "Read")
+            )
+
+            if (!readable) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Progress: ${(b.progress * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Slider(
+                    value = b.progress,
+                    onValueChange = { p ->
+                        scope.launch { repository.update(b.copy(progress = p, position = (p * b.pageCount).toInt())) }
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Reading time: ${formatDuration(b.totalReadingTimeMs + liveMs)}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(
+                    onClick = {
+                        if (timerRunning) {
+                            timerRunning = false
+                            val elapsed = System.currentTimeMillis() - timerStart
+                            liveMs = 0
+                            scope.launch {
+                                repository.update(b.copy(totalReadingTimeMs = b.totalReadingTimeMs + elapsed))
+                            }
+                        } else {
+                            timerStart = System.currentTimeMillis()
+                            timerRunning = true
+                        }
+                    }
+                ) {
+                    Text(if (timerRunning) "Stop" else "Start")
+                }
+            }
+
+            if (readable) {
+                Spacer(Modifier.height(24.dp))
+                Button(onClick = onRead, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (b.progress > 0f) "Resume reading" else "Read")
+                }
             }
         }
     }
@@ -198,3 +298,9 @@ fun BookDetailScreen(
         )
     }
 }
+
+private fun statusChips(): List<Pair<String, String>> = listOf(
+    BookStatus.WANT to "Want to read",
+    BookStatus.READING to "Reading",
+    BookStatus.FINISHED to "Finished"
+)

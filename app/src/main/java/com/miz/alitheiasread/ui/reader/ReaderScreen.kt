@@ -118,7 +118,8 @@ class ReaderViewModel(
     }
 
     private fun download(url: String): String {
-        val request = Request.Builder().url(url).build()
+        val secure = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
+        val request = Request.Builder().url(secure).build()
         okHttp.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             return resp.body?.string() ?: ""

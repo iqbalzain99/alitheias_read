@@ -6,11 +6,19 @@ import androidx.room.PrimaryKey
 object BookSource {
     const val API = "API"
     const val DEVICE = "DEVICE"
+    const val MANUAL = "MANUAL"
 }
 
 object BookFormat {
     const val TXT = "TXT"
     const val PDF = "PDF"
+    const val NONE = "NONE"
+}
+
+object BookStatus {
+    const val WANT = "WANT"
+    const val READING = "READING"
+    const val FINISHED = "FINISHED"
 }
 
 @Entity(tableName = "books")
@@ -28,5 +36,11 @@ data class Book(
     val rating: Int = 0,
     val note: String = "",
     val favorite: Boolean = false,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val status: String = BookStatus.WANT,
+    val review: String = "",
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
+    val totalReadingTimeMs: Long = 0,
+    val pageCount: Int = 0
 )
