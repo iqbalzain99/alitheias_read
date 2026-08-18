@@ -1,91 +1,131 @@
 package com.miz.alitheiasread
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewScreenSizes
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.miz.alitheiasread.data.AppDatabase
+import com.miz.alitheiasread.data.BookRepository
+import com.miz.alitheiasread.network.GutendexClient
+import com.miz.alitheiasread.ui.detail.BookDetailScreen
+import com.miz.alitheiasread.ui.library.FavoritesScreen
+import com.miz.alitheiasread.ui.library.LibraryScreen
+import com.miz.alitheiasread.ui.reader.ReaderScreen
+import com.miz.alitheiasread.ui.search.SearchScreen
 import com.miz.alitheiasread.ui.theme.AlitheiasReadTheme
 
+class AppContainer(context: Context) {
+    val repository: BookRepository = BookRepository(
+        AppDatabase.get(context).bookDao(),
+        GutendexClient.service
+    )
+}
+
 class MainActivity : ComponentActivity() {
+    private val container by lazy { AppContainer(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             AlitheiasReadTheme {
-                AlitheiasReadApp()
+                AlitheiasReadApp(container.repository)
             }
         }
     }
 }
 
-@PreviewScreenSizes
 @Composable
-fun AlitheiasReadApp() {
-    var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.HOME) }
+fun AlitheiasReadApp(repository: BookRepository) {
+    val navController = rememberNavController()
+    var currentTab by rememberSaveable { mutableStateOf(AppTab.LIBRARY) }
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val route = backStackEntry?.destination?.route
+
+    LaunchedEffect(route) {
+        AppTab.fromRoute(route)?.let { currentTab = it }
+    }
 
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            AppDestinations.entries.forEach {
+            AppTab.entries.forEach { tab ->
                 item(
-                    icon = {
-                        Icon(
-                            painterResource(it.icon),
-                            contentDescription = it.label
-                        )
-                    },
-                    label = { Text(it.label) },
-                    selected = it == currentDestination,
-                    onClick = { currentDestination = it }
+                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                    label = { Text(tab.label) },
+                    selected = tab == currentTab,
+                    onClick = {
+                        navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
         }
     ) {
-        Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-            Greeting(
-                name = "Android",
-                modifier = Modifier.padding(innerPadding)
-            )
+        NavHost(
+            navController = navController,
+            startDestination = AppTab.LIBRARY.route
+        ) {
+            composable(AppTab.LIBRARY.route) {
+                LibraryScreen(repository) { navController.navigate("detail/$it") }
+            }
+            composable(AppTab.FAVORITES.route) {
+                FavoritesScreen(repository) { navController.navigate("detail/$it") }
+            }
+            composable(AppTab.SEARCH.route) {
+                SearchScreen(repository)
+            }
+            composable("detail/{bookId}") { entry ->
+                val bookId = entry.arguments?.getString("bookId")?.toLongOrNull() ?: return@composable
+                BookDetailScreen(
+                    repository = repository,
+                    bookId = bookId,
+                    onBack = { navController.popBackStack() },
+                    onRead = { navController.navigate("reader/$bookId") }
+                )
+            }
+            composable("reader/{bookId}") { entry ->
+                val bookId = entry.arguments?.getString("bookId")?.toLongOrNull() ?: return@composable
+                ReaderScreen(
+                    repository = repository,
+                    bookId = bookId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
     }
 }
 
-enum class AppDestinations(
-    val label: String,
-    val icon: Int,
-) {
-    HOME("Home", R.drawable.ic_home),
-    FAVORITES("Favorites", R.drawable.ic_favorite),
-    PROFILE("Profile", R.drawable.ic_account_box),
-}
+enum class AppTab(val label: String, val icon: ImageVector, val route: String) {
+    LIBRARY("Library", Icons.Filled.Home, "library"),
+    FAVORITES("Favorites", Icons.Filled.Favorite, "favorites"),
+    SEARCH("Search", Icons.Filled.Search, "search");
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    AlitheiasReadTheme {
-        Greeting("Android")
+    companion object {
+        fun fromRoute(route: String?): AppTab? = entries.firstOrNull { it.route == route }
     }
 }
