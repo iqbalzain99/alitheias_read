@@ -5,6 +5,7 @@ import com.miz.alitheiasread.data.BookFormat
 import com.miz.alitheiasread.data.BookSource
 import com.miz.alitheiasread.data.BookStatus
 import com.miz.alitheiasread.ui.components.formatDuration
+import com.miz.alitheiasread.ui.components.truncateTitle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.YearMonth
@@ -44,5 +45,14 @@ class StatsTest {
     fun formatDuration_hoursAndMinutes() {
         assertEquals("1h 30m", formatDuration(90 * 60_000L))
         assertEquals("45m", formatDuration(45 * 60_000L))
+    }
+
+    @Test
+    fun truncateTitle_capsAtFifteen() {
+        assertEquals(15, truncateTitle("Dune").length)
+        assertEquals("Dune", truncateTitle("Dune").trimEnd())
+        assertEquals("123456789012345", truncateTitle("123456789012345"))
+        assertEquals("123456789012345...", truncateTitle("12345678901234567890"))
+        assertEquals(15, truncateTitle("").length)
     }
 }

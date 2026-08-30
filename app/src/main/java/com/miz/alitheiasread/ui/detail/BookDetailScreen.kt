@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +35,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,7 +51,10 @@ import coil.compose.AsyncImage
 import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookStatus
+import com.miz.alitheiasread.data.Memo
+import com.miz.alitheiasread.data.ReadingSession
 import com.miz.alitheiasread.ui.components.RatingStars
+import com.miz.alitheiasread.ui.components.formatDateTime
 import com.miz.alitheiasread.ui.components.formatDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,17 +65,19 @@ fun BookDetailScreen(
     repository: BookRepository,
     bookId: Long,
     onBack: () -> Unit,
-    onRead: () -> Unit
+    onRead: () -> Unit,
+    onTimer: () -> Unit
 ) {
     val book by repository.observeBook(bookId).collectAsStateWithLifecycle(initialValue = null)
+    val sessions by repository.observeSessions(bookId).collectAsStateWithLifecycle(emptyList())
+    val memos by repository.observeMemos(bookId).collectAsStateWithLifecycle(emptyList())
+
     val scope = rememberCoroutineScope()
     var showDelete by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var review by remember { mutableStateOf("") }
-
-    var timerRunning by remember { mutableStateOf(false) }
-    var timerStart by remember { mutableLongStateOf(0L) }
-    var liveMs by remember { mutableLongStateOf(0L) }
+    var showMemoDialog by remember { mutableStateOf(false) }
+    var memoText by remember { mutableStateOf("") }
 
     LaunchedEffect(bookId) {
         note = book?.note ?: ""
@@ -90,12 +95,6 @@ fun BookDetailScreen(
         if (review != b.review) {
             delay(500)
             repository.update(b.copy(review = review))
-        }
-    }
-    LaunchedEffect(timerRunning) {
-        while (timerRunning) {
-            delay(1000)
-            liveMs = System.currentTimeMillis() - timerStart
         }
     }
 
@@ -242,36 +241,78 @@ fun BookDetailScreen(
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Reading time: ${formatDuration(b.totalReadingTimeMs + liveMs)}",
+                    "Reading time: ${formatDuration(b.totalReadingTimeMs)}",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(
-                    onClick = {
-                        if (timerRunning) {
-                            timerRunning = false
-                            val elapsed = System.currentTimeMillis() - timerStart
-                            liveMs = 0
-                            scope.launch {
-                                repository.update(b.copy(totalReadingTimeMs = b.totalReadingTimeMs + elapsed))
-                            }
-                        } else {
-                            timerStart = System.currentTimeMillis()
-                            timerRunning = true
-                        }
-                    }
-                ) {
-                    Text(if (timerRunning) "Stop" else "Start")
-                }
+                OutlinedButton(onClick = onTimer) { Text("Log session") }
             }
 
             if (readable) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
                 Button(onClick = onRead, modifier = Modifier.fillMaxWidth()) {
                     Text(if (b.progress > 0f) "Resume reading" else "Read")
                 }
             }
+
+            Spacer(Modifier.height(24.dp))
+            Text("Reading log", style = MaterialTheme.typography.titleMedium)
+            if (sessions.isEmpty()) {
+                Text(
+                    "No sessions yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                sessions.forEach { s ->
+                    Text(
+                        "${formatDateTime(s.startedAtMs)} · ${formatDuration(s.durationMs)}" +
+                            if (s.pagesRead > 0) " · ${s.pagesRead} pages" else "",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Memos", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(onClick = { showMemoDialog = true }) { Text("Add") }
+            }
+            memos.forEach { memo ->
+                MemoRow(memo, onDelete = { scope.launch { repository.deleteMemo(memo) } })
+            }
         }
+    }
+
+    if (showMemoDialog) {
+        AlertDialog(
+            onDismissRequest = { showMemoDialog = false },
+            title = { Text("Add memo") },
+            text = {
+                OutlinedTextField(
+                    value = memoText,
+                    onValueChange = { memoText = it },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (memoText.isNotBlank()) {
+                            scope.launch { repository.addMemo(Memo(bookId = bookId, text = memoText.trim())) }
+                            memoText = ""
+                            showMemoDialog = false
+                        }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMemoDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showDelete) {
@@ -297,6 +338,24 @@ fun BookDetailScreen(
             }
         )
     }
+}
+
+@Composable
+private fun MemoRow(memo: Memo, onDelete: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(memo.text, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                formatDateTime(memo.createdAtMs),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Filled.Delete, contentDescription = "Delete memo")
+        }
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
 }
 
 private fun statusChips(): List<Pair<String, String>> = listOf(

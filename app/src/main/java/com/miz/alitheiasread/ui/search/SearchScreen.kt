@@ -10,14 +10,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +38,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.miz.alitheiasread.data.BookRepository
-import com.miz.alitheiasread.network.GutenbergBook
+import com.miz.alitheiasread.network.OpenLibraryDoc
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,14 +50,14 @@ class SearchViewModel(private val repo: BookRepository) : ViewModel() {
     var query by mutableStateOf("")
         private set
 
-    private val _results = MutableStateFlow<List<GutenbergBook>>(emptyList())
+    private val _results = MutableStateFlow<List<OpenLibraryDoc>>(emptyList())
     val results = _results.asStateFlow()
 
     private val _searching = MutableStateFlow(false)
     val searching = _searching.asStateFlow()
 
-    private val _addedIds = MutableStateFlow<Set<Long>>(emptySet())
-    val addedIds = _addedIds.asStateFlow()
+    private val _addedKeys = MutableStateFlow<Set<String>>(emptySet())
+    val addedKeys = _addedKeys.asStateFlow()
 
     private var job: Job? = null
 
@@ -75,26 +79,28 @@ class SearchViewModel(private val repo: BookRepository) : ViewModel() {
         }
     }
 
-    fun add(g: GutenbergBook) {
+    fun add(doc: OpenLibraryDoc) {
         viewModelScope.launch {
-            repo.add(repo.toLibraryBook(g))
-            _addedIds.update { it + g.id }
+            repo.add(repo.toLibraryBook(doc))
+            _addedKeys.update { it + doc.key }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(repository: BookRepository) {
     val vm: SearchViewModel = viewModel { SearchViewModel(repository) }
     val results by vm.results.collectAsStateWithLifecycle()
     val searching by vm.searching.collectAsStateWithLifecycle()
-    val addedIds by vm.addedIds.collectAsStateWithLifecycle()
+    val addedKeys by vm.addedKeys.collectAsStateWithLifecycle()
 
-    Column(Modifier.fillMaxSize()) {
+    Scaffold(topBar = { TopAppBar(title = { Text("Search") }) }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
         OutlinedTextField(
             value = vm.query,
             onValueChange = vm::onQueryChange,
-            placeholder = { Text("Search Project Gutenberg") },
+            placeholder = { Text("Search Open Library") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier
@@ -109,20 +115,21 @@ fun SearchScreen(repository: BookRepository) {
             )
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            items(results, key = { it.id }) { g ->
+            items(results, key = { it.key }) { doc ->
                 SearchResultRow(
-                    book = g,
-                    added = g.id in addedIds,
-                    onAdd = { vm.add(g) }
+                    doc = doc,
+                    added = doc.key in addedKeys,
+                    onAdd = { vm.add(doc) }
                 )
             }
         }
+    }
     }
 }
 
 @Composable
 private fun SearchResultRow(
-    book: GutenbergBook,
+    doc: OpenLibraryDoc,
     added: Boolean,
     onAdd: () -> Unit
 ) {
@@ -132,20 +139,20 @@ private fun SearchResultRow(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (book.coverImageUrl != null) {
+        if (doc.coverUrl != null) {
             AsyncImage(
-                model = book.coverImageUrl,
+                model = doc.coverUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(RoundedCornerShape(6.dp))
             )
         } else {
             Box(
                 Modifier
                     .size(48.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             )
         }
@@ -155,23 +162,20 @@ private fun SearchResultRow(
                 .padding(horizontal = 12.dp)
         ) {
             Text(
-                book.title,
+                doc.title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleSmall
             )
             Text(
-                book.authorName,
+                doc.author,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Button(
-            onClick = onAdd,
-            enabled = !added && book.plainTextUrl != null
-        ) {
+        Button(onClick = onAdd, enabled = !added) {
             Text(if (added) "Added" else "Add")
         }
     }

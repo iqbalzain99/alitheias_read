@@ -1,16 +1,20 @@
 package com.miz.alitheiasread.ui.stats
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,17 +27,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookStatus
+import com.miz.alitheiasread.data.computeLongestStreak
+import com.miz.alitheiasread.data.computeStreak
+import com.miz.alitheiasread.data.epochDay
 import com.miz.alitheiasread.ui.components.formatDuration
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.min
 
 data class BookStats(
     val finishedCount: Int = 0,
@@ -77,7 +90,11 @@ fun buildPerMonth(finished: List<Book>, now: YearMonth = YearMonth.now()): List<
 @Composable
 fun StatsScreen(repository: BookRepository) {
     val books by repository.allBooks.collectAsStateWithLifecycle(emptyList())
+    val sessions by repository.allSessions.collectAsStateWithLifecycle(emptyList())
     val stats = remember(books) { computeStats(books) }
+    val days = remember(sessions) { sessions.map { epochDay(it.startedAtMs) }.toSet() }
+    val streak = remember(days) { computeStreak(days) }
+    val longest = remember(days) { computeLongestStreak(days) }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Stats") }) }) { padding ->
         if (books.isEmpty()) {
@@ -106,11 +123,30 @@ fun StatsScreen(repository: BookRepository) {
                 StatCard("Pages read", stats.totalPages.toString(), Modifier.weight(1f))
                 StatCard("Time reading", formatDuration(stats.totalTimeMs), Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp)) {
+                StatCard("Current streak", "${streak}d", Modifier.weight(1f))
+                StatCard("Longest streak", "${longest}d", Modifier.weight(1f))
+            }
             StatCard(
                 "Average rating",
                 if (stats.averageRating == 0f) "—" else "%.1f".format(stats.averageRating),
                 Modifier.fillMaxWidth().padding(top = 12.dp)
             )
+
+            Text(
+                "Library status",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDonut(stats.finishedCount, stats.readingCount, stats.wantCount)
+                Spacer(Modifier.width(20.dp))
+                Column {
+                    LegendRow(MaterialTheme.colorScheme.primary, "Read (${stats.finishedCount})")
+                    LegendRow(MaterialTheme.colorScheme.secondary, "Reading (${stats.readingCount})")
+                    LegendRow(MaterialTheme.colorScheme.surfaceVariant, "Want (${stats.wantCount})")
+                }
+            }
 
             Text(
                 "Books finished per month",
@@ -144,6 +180,44 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
             Text(value, style = MaterialTheme.typography.titleLarge)
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun StatusDonut(finished: Int, reading: Int, want: Int) {
+    val total = (finished + reading + want).coerceAtLeast(1)
+    val teal = MaterialTheme.colorScheme.primary
+    val orange = MaterialTheme.colorScheme.secondary
+    val gray = MaterialTheme.colorScheme.surfaceVariant
+    Canvas(Modifier.size(120.dp)) {
+        val stroke = 22.dp.toPx()
+        val inset = stroke / 2
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        var start = -90f
+        listOf(finished to teal, reading to orange, want to gray)
+            .filter { it.first > 0 }
+            .forEach { (count, color) ->
+                val sweep = count * 360f / total
+                drawArc(
+                    color = color,
+                    startAngle = start,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(stroke, cap = StrokeCap.Butt)
+                )
+                start += sweep
+            }
+    }
+}
+
+@Composable
+private fun LegendRow(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        Box(Modifier.size(10.dp).background(color, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall)
     }
 }
 

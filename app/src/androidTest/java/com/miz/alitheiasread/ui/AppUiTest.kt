@@ -13,8 +13,8 @@ import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookFormat
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookSource
-import com.miz.alitheiasread.network.GutenbergResponse
-import com.miz.alitheiasread.network.GutendexService
+import com.miz.alitheiasread.network.OpenLibraryResponse
+import com.miz.alitheiasread.network.OpenLibraryService
 import com.miz.alitheiasread.ui.detail.BookDetailScreen
 import com.miz.alitheiasread.ui.library.LibraryScreen
 import com.miz.alitheiasread.ui.theme.AlitheiasReadTheme
@@ -41,9 +41,12 @@ class AppUiTest {
         ).build()
         repo = BookRepository(
             db.bookDao(),
-            object : GutendexService {
-                override suspend fun search(query: String): GutenbergResponse = GutenbergResponse()
-            }
+            object : OpenLibraryService {
+                override suspend fun search(query: String, limit: Int, fields: String): OpenLibraryResponse =
+                    OpenLibraryResponse()
+            },
+            db.readingSessionDao(),
+            db.memoDao()
         )
     }
 
@@ -54,8 +57,8 @@ class AppUiTest {
 
     @Test
     fun libraryShowsEmptyState() {
-        composeRule.setContent { AlitheiasReadTheme { LibraryScreen(repo) {} } }
-        composeRule.onNodeWithText("No books yet").assertIsDisplayed()
+        composeRule.setContent { AlitheiasReadTheme { LibraryScreen(repo, onOpenBook = {}, onSettings = {}, onAdd = {}) } }
+        composeRule.onNodeWithText("No books found").assertIsDisplayed()
     }
 
     @Test
@@ -63,7 +66,7 @@ class AppUiTest {
         runBlocking {
             repo.add(Book(title = "Moby Dick", author = "Melville", source = BookSource.MANUAL, format = BookFormat.NONE))
         }
-        composeRule.setContent { AlitheiasReadTheme { LibraryScreen(repo) {} } }
+        composeRule.setContent { AlitheiasReadTheme { LibraryScreen(repo, onOpenBook = {}, onSettings = {}, onAdd = {}) } }
         composeRule.onNodeWithContentDescription("Book: Moby Dick by Melville").assertIsDisplayed()
     }
 
@@ -73,7 +76,7 @@ class AppUiTest {
             repo.add(Book(title = "Moby Dick", author = "Melville", source = BookSource.MANUAL, format = BookFormat.NONE))
         }
         composeRule.setContent {
-            AlitheiasReadTheme { BookDetailScreen(repo, id, onBack = {}, onRead = {}) }
+            AlitheiasReadTheme { BookDetailScreen(repo, id, onBack = {}, onRead = {}, onTimer = {}) }
         }
         composeRule.onNodeWithContentDescription("5 stars").performClick()
         composeRule.waitForIdle()

@@ -1,14 +1,9 @@
 package com.miz.alitheiasread.ui.library
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -19,30 +14,33 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,135 +49,102 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.Book
-import com.miz.alitheiasread.data.BookFormat
 import com.miz.alitheiasread.data.BookRepository
-import com.miz.alitheiasread.data.BookSource
-import kotlinx.coroutines.launch
+import com.miz.alitheiasread.data.BookStatus
+import com.miz.alitheiasread.ui.components.truncateTitle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(repository: BookRepository, onOpenBook: (Long) -> Unit) {
-    val books by repository.allBooks.collectAsStateWithLifecycle(emptyList())
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+fun LibraryScreen(
+    repository: BookRepository,
+    onOpenBook: (Long) -> Unit,
+    onSettings: () -> Unit,
+    onAdd: () -> Unit
+) {
+    val allBooks by repository.allBooks.collectAsStateWithLifecycle(emptyList())
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var showManualDialog by remember { mutableStateOf(false) }
-    var manualTitle by remember { mutableStateOf("") }
-    var manualAuthor by remember { mutableStateOf("") }
-    var manualPages by remember { mutableStateOf("") }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                if (!importBook(context, repository, uri)) {
-                    Toast.makeText(context, "Only PDF or text files", Toast.LENGTH_SHORT).show()
-                }
-            }
+    var query by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf<String?>(null) }
+    var showFavorites by remember { mutableStateOf(false) }
+    val books = remember(allBooks, query, statusFilter, showFavorites) {
+        allBooks.filter { book ->
+            (statusFilter == null || book.status == statusFilter) &&
+                (!showFavorites || book.favorite) &&
+                (query.isBlank() ||
+                    book.title.contains(query, ignoreCase = true) ||
+                    book.author.contains(query, ignoreCase = true))
         }
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Library") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Alitheia's Read") },
+                actions = {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    }
+                }
+            )
+        },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
+            FloatingActionButton(onClick = onAdd) {
                 Icon(Icons.Filled.Add, contentDescription = "Add book")
             }
         }
     ) { padding ->
-        BookshelfGrid(books, onOpenBook, Modifier.padding(padding))
-    }
-
-    if (showAddDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("Add a book") },
-            text = { Text("Import a file, or track a physical book you're reading.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showAddDialog = false
-                        importLauncher.launch(arrayOf("application/pdf", "text/plain", "*/*"))
-                    }
-                ) { Text("Import file") }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showAddDialog = false
-                        showManualDialog = true
-                    }
-                ) { Text("Add manually") }
-            }
-        )
-    }
-
-    if (showManualDialog) {
-        AlertDialog(
-            onDismissRequest = { showManualDialog = false },
-            title = { Text("Add physical book") },
-            text = {
-                Column {
-                    OutlinedTextField(manualTitle, { manualTitle = it }, label = { Text("Title") }, singleLine = true)
-                    OutlinedTextField(manualAuthor, { manualAuthor = it }, label = { Text("Author") }, singleLine = true)
-                    OutlinedTextField(
-                        manualPages,
-                        { manualPages = it },
-                        label = { Text("Pages (optional)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (manualTitle.isNotBlank()) {
-                            scope.launch {
-                                repository.add(
-                                    Book(
-                                        title = manualTitle.trim(),
-                                        author = manualAuthor.trim().ifBlank { "Unknown" },
-                                        source = BookSource.MANUAL,
-                                        format = BookFormat.NONE,
-                                        pageCount = manualPages.toIntOrNull() ?: 0
-                                    )
-                                )
-                            }
-                            manualTitle = ""
-                            manualAuthor = ""
-                            manualPages = ""
-                            showManualDialog = false
+        Column(Modifier.padding(padding)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search your library") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear")
                         }
                     }
-                ) { Text("Add") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showManualDialog = false }) { Text("Cancel") }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = statusFilter == null && !showFavorites,
+                    onClick = { statusFilter = null; showFavorites = false },
+                    label = { Text("All") }
+                )
+                statusChips().forEach { (status, label) ->
+                    FilterChip(
+                        selected = statusFilter == status,
+                        onClick = { statusFilter = status },
+                        label = { Text(label) }
+                    )
+                }
+                FilterChip(
+                    selected = showFavorites,
+                    onClick = { showFavorites = !showFavorites },
+                    label = { Text("Favorites") }
+                )
             }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun FavoritesScreen(repository: BookRepository, onOpenBook: (Long) -> Unit) {
-    val books by repository.favorites.collectAsStateWithLifecycle(emptyList())
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Favorites") }) }
-    ) { padding ->
-        BookshelfGrid(books, onOpenBook, Modifier.padding(padding))
+            BookshelfGrid(books, onOpenBook, Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -192,7 +157,7 @@ fun BookshelfGrid(
     if (books.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                "No books yet",
+                "No books found",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -228,7 +193,13 @@ private fun ShelfRow(shelf: List<Book>, onOpen: (Long) -> Unit) {
                 .fillMaxWidth()
                 .height(10.dp)
                 .background(
-                    Brush.verticalGradient(listOf(Color(0xFFE8E8E8), Color(0xFFCFC9BD))),
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFFC9A25B),
+                            Color(0xFF6B3A22),
+                            Color(0xFF3E2010)
+                        )
+                    ),
                     RoundedCornerShape(3.dp)
                 )
         )
@@ -269,18 +240,18 @@ private fun BookSpine(book: Book, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .width(spineHeightDp(book) - 12.dp)
+                .requiredWidth(spineHeightDp(book) - 8.dp)
                 .height(spineWidthDp(book))
                 .rotate(-90f),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                book.title,
+                truncateTitle(book.title),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 softWrap = false,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFF5EFE0)
             )
         }
     }
@@ -289,8 +260,8 @@ private fun BookSpine(book: Book, onClick: () -> Unit) {
 // ponytail: deterministic color per book, no Palette dep; upgrade to cover
 // dominant-color extraction if spines should match each cover.
 private val SpinePalette = listOf(
-    Color(0xFF7B3F2E), Color(0xFF2E4A62), Color(0xFF3F5A36), Color(0xFF5A2E4A),
-    Color(0xFF2E5A5A), Color(0xFF6B2E2E), Color(0xFF4A4A6E), Color(0xFF7A6A2E)
+    Color(0xFF6B2737), Color(0xFF2F4A2F), Color(0xFF1F3A5F), Color(0xFF5A3A2A),
+    Color(0xFF6D1A36), Color(0xFF4A4A2A), Color(0xFF2E3A4A), Color(0xFF4A2A4A)
 )
 
 private fun spineColor(book: Book): Color =
@@ -298,13 +269,19 @@ private fun spineColor(book: Book): Color =
 
 private fun spineWidthDp(book: Book): Dp {
     val seed = if (book.pageCount > 0) book.pageCount else (book.id % 997L).toInt()
-    return (24 + (seed % 41)).dp
+    return (28 + (seed % 41)).dp
 }
 
 private fun spineHeightDp(book: Book): Dp {
     val seed = if (book.pageCount > 0) book.pageCount else (book.id % 991L).toInt()
-    return (120 + (seed % 61)).dp
+    return (150 + (seed % 51)).dp
 }
+
+private fun statusChips(): List<Pair<String, String>> = listOf(
+    BookStatus.WANT to "Want",
+    BookStatus.READING to "Reading",
+    BookStatus.FINISHED to "Finished"
+)
 
 private fun chunkBooks(books: List<Book>, maxWidthDp: Dp): List<List<Book>> {
     val max = maxWidthDp.value
@@ -324,40 +301,4 @@ private fun chunkBooks(books: List<Book>, maxWidthDp: Dp): List<List<Book>> {
     }
     if (current.isNotEmpty()) shelves.add(current)
     return shelves
-}
-
-private suspend fun importBook(context: Context, repository: BookRepository, uri: Uri): Boolean {
-    val displayName = queryDisplayName(context, uri) ?: "Untitled"
-    val title = displayName.substringBeforeLast('.')
-    val ext = displayName.substringAfterLast('.', "").lowercase()
-    val format = when (ext) {
-        "pdf" -> BookFormat.PDF
-        "txt", "md", "html", "htm" -> BookFormat.TXT
-        else -> null
-    } ?: return false
-
-    try {
-        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    } catch (_: SecurityException) {
-    }
-
-    repository.add(
-        Book(
-            title = title.ifBlank { "Untitled" },
-            author = "Unknown",
-            source = BookSource.DEVICE,
-            fileUri = uri.toString(),
-            format = format
-        )
-    )
-    return true
-}
-
-private fun queryDisplayName(context: Context, uri: Uri): String? {
-    val cursor = context.contentResolver.query(uri, null, null, null, null) ?: return null
-    cursor.use {
-        val nameIndex = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-        if (nameIndex >= 0 && it.moveToFirst()) return it.getString(nameIndex)
-    }
-    return null
 }
