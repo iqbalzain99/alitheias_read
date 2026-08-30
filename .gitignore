@@ -1,12 +1,28 @@
+# Android / Gradle
 *.iml
-.gradle
+.gradle/
 /.idea/
 .kotlin/
-*.hprof
-/local.properties
-.DS_Store
 /build
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+*.hprof
+
+# Signing & secrets (never commit)
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+secrets.properties
+
+# Build artifacts
+*.apk
+*.aab
+*.dex
+*.ap_
+
+# OS / editor
+.DS_Store
+*.log
