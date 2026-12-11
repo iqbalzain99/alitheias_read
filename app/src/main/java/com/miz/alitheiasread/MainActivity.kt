@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -13,8 +15,9 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,8 +40,10 @@ import com.miz.alitheiasread.network.OpenLibraryClient
 import com.miz.alitheiasread.ui.detail.BookDetailScreen
 import com.miz.alitheiasread.ui.library.AddBookScreen
 import com.miz.alitheiasread.ui.library.LibraryScreen
+import com.miz.alitheiasread.ui.reader.ReaderPrefs
 import com.miz.alitheiasread.ui.reader.ReaderScreen
 import com.miz.alitheiasread.ui.search.SearchScreen
+import com.miz.alitheiasread.data.CoverLookupStore
 import com.miz.alitheiasread.ui.settings.ReadingGoalStore
 import com.miz.alitheiasread.ui.settings.SettingsScreen
 import com.miz.alitheiasread.ui.stats.StatsScreen
@@ -66,6 +72,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ThemeStore.init(this)
         ReadingGoalStore.init(this)
+        ReaderPrefs.init(this)
+        CoverLookupStore.init(this)
         enableEdgeToEdge()
         setContent {
             val mode by ThemeStore.mode.collectAsStateWithLifecycle()
@@ -87,36 +95,21 @@ fun AlitheiasReadApp(repository: BookRepository) {
     var currentTab by rememberSaveable { mutableStateOf(AppTab.LIBRARY) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
+    // Reader and timer draw their own chrome edge-to-edge; the tab bar would just
+    // cover the page and steal the bottom strip.
+    val immersive = route?.startsWith("reader/") == true || route?.startsWith("timer/") == true
 
     LaunchedEffect(route) {
         AppTab.fromRoute(route)?.let { currentTab = it }
     }
 
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            AppTab.entries.forEach { tab ->
-                item(
-                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                    label = { Text(tab.label) },
-                    selected = tab == currentTab,
-                    onClick = {
-                        // No saveState/restoreState: a saved Library stack resurrected the
-                        // Settings screen when the Library tab was tapped again.
-                        navController.navigate(tab.route) {
-                            popUpTo(navController.graph.findStartDestination().id)
-                            launchSingleTop = true
-                        }
-                    }
-                )
-            }
-        }
-    ) {
-        // ponytail: fixed Material3 nav-bar height; the suite scaffold exposes no
-        // PaddingValues. Revisit if it ever does or if rail layout must differ.
+    Box(Modifier.fillMaxSize()) {
+        // ponytail: fixed Material3 nav-bar height; NavigationBar exposes no
+        // padding callback. Revisit if it ever does or if rail layout must differ.
         NavHost(
             navController = navController,
             startDestination = AppTab.LIBRARY.route,
-            modifier = Modifier.padding(bottom = 80.dp)
+            modifier = if (immersive) Modifier else Modifier.padding(bottom = 80.dp)
         ) {
             composable(AppTab.LIBRARY.route) {
                 LibraryScreen(
@@ -179,6 +172,25 @@ fun AlitheiasReadApp(repository: BookRepository) {
                     bookId = bookId,
                     onBack = { navController.popBackStack() }
                 )
+            }
+        }
+        if (!immersive) {
+            NavigationBar(Modifier.align(Alignment.BottomCenter)) {
+                AppTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = tab == currentTab,
+                        onClick = {
+                            // No saveState/restoreState: a saved Library stack resurrected the
+                            // Settings screen when the Library tab was tapped again.
+                            navController.navigate(tab.route) {
+                                popUpTo(navController.graph.findStartDestination().id)
+                                launchSingleTop = true
+                            }
+                        },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = { Text(tab.label) }
+                    )
+                }
             }
         }
     }

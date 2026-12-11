@@ -8,9 +8,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,13 +25,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -36,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -56,13 +63,18 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -70,7 +82,10 @@ import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookFormat
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookSource
+import com.miz.alitheiasread.data.ReadingSession
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,6 +101,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -116,6 +132,14 @@ class ReaderViewModel(
     private val okHttp = OkHttpClient()
     private var lastPosition = -1
     private var lastProgress = -1f
+    // Session bookkeeping lives in the ViewModel, not the composition: a rotation
+    // keeps both the clock and the page marks, and onCleared is the genuine exit.
+    private var sessionStartMs = 0L
+    private var sessionStartPage = -1
+    private var sessionLastPage = -1
+    // Foreground-only clock: a book left open with the screen off is not reading time.
+    private var foregroundMs = 0L
+    private var foregroundSinceMs = 0L
 
     init {
         load()
@@ -226,7 +250,29 @@ class ReaderViewModel(
         repo.saveProgress(b.id, position, progress)
     }
 
+    /** Called for every settled text page; the first call starts the session clock. */
+    fun trackPage(page: Int) {
+        if (sessionStartMs == 0L) {
+            sessionStartMs = System.currentTimeMillis()
+            foregroundSinceMs = sessionStartMs
+        }
+        if (sessionStartPage < 0) sessionStartPage = page
+        sessionLastPage = page
+    }
+
+    fun onForeground(now: Long = System.currentTimeMillis()) {
+        if (sessionStartMs != 0L && foregroundSinceMs == 0L) foregroundSinceMs = now
+    }
+
+    fun onBackground(now: Long = System.currentTimeMillis()) {
+        if (foregroundSinceMs != 0L) {
+            foregroundMs += (now - foregroundSinceMs).coerceAtLeast(0L)
+            foregroundSinceMs = 0L
+        }
+    }
+
     override fun onCleared() {
+        logReadingSession()
         // PdfRenderer is not thread-safe: never close it while a page is rendering.
         runBlocking {
             pdfLock.withLock {
@@ -234,6 +280,23 @@ class ReaderViewModel(
                 renderer = null
             }
         }
+    }
+
+    private fun logReadingSession() {
+        if (sessionStartMs == 0L || sessionStartPage < 0) return
+        val now = System.currentTimeMillis()
+        val durationMs = foregroundDurationMs(foregroundMs, foregroundSinceMs, now)
+        val pages = pagesTurned(sessionStartPage, sessionLastPage)
+        if (!shouldLogSession(durationMs, pages)) return
+        // addSession only inserts; the pager already owns exact progress.
+        val session = ReadingSession(
+            bookId = bookId,
+            startedAtMs = sessionStartMs,
+            durationMs = durationMs,
+            pagesRead = pages
+        )
+        // not viewModelScope: it is cancelled the moment onCleared runs.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { repo.addSession(session) } }
     }
 }
 
@@ -252,6 +315,20 @@ fun ReaderScreen(
     // Middle tap in the text reader hides the app bar and the indicator.
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
 
+    // The auto session only counts time the app is actually in front of the reader.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> vm.onForeground()
+                Lifecycle.Event.ON_STOP -> vm.onBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val text = state.text
     // Text reading owns the whole window: the app bar floats over the page, so
     // toggling it never resizes the text (which would re-paginate the book).
@@ -263,7 +340,8 @@ fun ReaderScreen(
             initialProgress = state.initialProgress,
             chromeVisible = chromeVisible,
             onToggleChrome = { chromeVisible = !chromeVisible },
-            onProgress = vm::savePosition
+            onProgress = vm::savePosition,
+            onPageSettled = vm::trackPage
         )
         return
     }
@@ -310,10 +388,21 @@ private fun TextReader(
     initialProgress: Float,
     chromeVisible: Boolean,
     onToggleChrome: () -> Unit,
-    onProgress: (Int, Float) -> Unit
+    onProgress: (Int, Float) -> Unit,
+    onPageSettled: (Int) -> Unit
 ) {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.bodyLarge
+    var fontSp by remember { mutableFloatStateOf(ReaderPrefs.fontSp) }
+    var lineSpacing by remember { mutableFloatStateOf(ReaderPrefs.lineHeightMultiplier) }
+    var serif by remember { mutableStateOf(ReaderPrefs.serif) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    // Also the pagination key: a style change re-flows pages, and the anchor
+    // offset below keeps the reader on the same sentence.
+    val style = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = fontSp.sp,
+        lineHeight = (fontSp * lineSpacing).sp,
+        fontFamily = if (serif) FontFamily.Serif else FontFamily.Default
+    )
     val fontScale = LocalDensity.current.fontScale
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -361,6 +450,7 @@ private fun TextReader(
             if (!restored) return@collect
             anchor = starts.getOrElse(page) { 0 }
             onProgress(page, progressForPage(page, pageCount))
+            onPageSettled(page)
         }
     }
     val latestStarts by rememberUpdatedState(starts)
@@ -422,6 +512,9 @@ private fun TextReader(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    TextButton(onClick = { showSettings = true }) { Text("Aa") }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                 ),
@@ -434,6 +527,88 @@ private fun TextReader(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+    }
+
+    if (showSettings) {
+        ModalBottomSheet(onDismissRequest = { showSettings = false }) {
+            ReaderSettings(
+                fontSp = fontSp,
+                lineSpacing = lineSpacing,
+                serif = serif,
+                onFontSp = {
+                    fontSp = it.coerceIn(ReaderPrefs.MIN_FONT_SP, ReaderPrefs.MAX_FONT_SP)
+                    ReaderPrefs.fontSp = fontSp
+                },
+                onLineSpacing = {
+                    lineSpacing = it.coerceIn(ReaderPrefs.MIN_LINE, ReaderPrefs.MAX_LINE)
+                    ReaderPrefs.lineHeightMultiplier = lineSpacing
+                },
+                onSerif = {
+                    serif = it
+                    ReaderPrefs.serif = it
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderSettings(
+    fontSp: Float,
+    lineSpacing: Float,
+    serif: Boolean,
+    onFontSp: (Float) -> Unit,
+    onLineSpacing: (Float) -> Unit,
+    onSerif: (Boolean) -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        StepRow(
+            label = "Text size",
+            value = "${fontSp.roundToInt()} sp",
+            onMinus = { onFontSp(fontSp - 1f) },
+            onPlus = { onFontSp(fontSp + 1f) }
+        )
+        StepRow(
+            label = "Line spacing",
+            value = String.format(Locale.US, "%.2f", lineSpacing),
+            onMinus = { onLineSpacing(lineSpacing - 0.05f) },
+            onPlus = { onLineSpacing(lineSpacing + 0.05f) }
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Font", Modifier.weight(1f))
+            FilterChip(selected = !serif, onClick = { onSerif(false) }, label = { Text("Sans") })
+            FilterChip(selected = serif, onClick = { onSerif(true) }, label = { Text("Serif") })
+        }
+    }
+}
+
+@Composable
+private fun StepRow(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(label, Modifier.weight(1f))
+        TextButton(
+            onClick = onMinus,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) { Text("A−") }
+        Text(value, style = MaterialTheme.typography.labelLarge)
+        TextButton(
+            onClick = onPlus,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) { Text("A+") }
     }
 }
 

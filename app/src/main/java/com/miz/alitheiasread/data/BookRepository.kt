@@ -78,7 +78,13 @@ class BookRepository(
     suspend fun addMemo(memo: Memo) = memos.insert(memo)
     suspend fun deleteMemo(memo: Memo) = memos.delete(memo)
 
-    suspend fun search(query: String): List<OpenLibraryDoc> = api.search(searchQuery(query)).docs
+    suspend fun search(query: String): List<OpenLibraryDoc> {
+        val key = searchQuery(query)
+        SearchCache.get(key)?.let { return it }
+        val docs = api.search(key).docs
+        SearchCache.put(key, docs)
+        return docs
+    }
 
     /**
      * Re-fetches cover/pages/ISBN from the best Open Library match. User-owned
@@ -88,7 +94,7 @@ class BookRepository(
     suspend fun updateMetadata(book: Book): Boolean {
         val isbn = book.isbn?.let(::normalizeIsbn)
         val query = if (isbn != null) "isbn:$isbn" else "${book.title} ${book.author}".trim()
-        val doc = runCatching { api.search(query).docs.firstOrNull() }.getOrNull() ?: return false
+        val doc = runCatching { search(query).firstOrNull() }.getOrNull() ?: return false
         // Re-read before writing so a stale screen snapshot cannot clobber edits.
         val current = dao.getById(book.id) ?: return false
         val merged = current.withRemoteMetadata(doc)

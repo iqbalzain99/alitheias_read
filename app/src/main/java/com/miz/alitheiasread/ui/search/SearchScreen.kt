@@ -45,6 +45,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.miz.alitheiasread.data.BookRepository
+import com.miz.alitheiasread.data.SearchCache
 import com.miz.alitheiasread.network.OpenLibraryDoc
 import com.miz.alitheiasread.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
@@ -73,6 +74,15 @@ class SearchViewModel(private val repo: BookRepository) : ViewModel() {
 
     private var job: Job? = null
 
+    init {
+        // Leaving the Search tab destroys this VM; restore the last query and hits
+        // from the session cache so coming back costs no request.
+        SearchCache.last()?.let { (cachedQuery, cachedResults) ->
+            query = cachedQuery
+            _results.value = cachedResults
+        }
+    }
+
     fun onQueryChange(value: String) {
         query = value
         job?.cancel()
@@ -86,7 +96,9 @@ class SearchViewModel(private val repo: BookRepository) : ViewModel() {
             _searching.value = true
             _error.value = null
             try {
-                _results.value = repo.search(value)
+                val results = repo.search(value)
+                _results.value = results
+                SearchCache.rememberLast(value, results)
                 _searching.value = false
             } catch (e: CancellationException) {
                 throw e

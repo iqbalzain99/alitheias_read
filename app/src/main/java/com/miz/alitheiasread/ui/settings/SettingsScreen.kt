@@ -239,6 +239,12 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
+                    "Cat animation: “Reading Cat” by JuanMakes (LottieFiles), Lottie Simple License.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.small)
+                )
+                Text(
                     "Backup & sync to Google Drive is coming in a future update.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

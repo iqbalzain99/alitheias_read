@@ -1,5 +1,6 @@
 package com.miz.alitheiasread.ui.timer
 
+import android.animation.ValueAnimator
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +40,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.miz.alitheiasread.R
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.ReadingSession
 import com.miz.alitheiasread.data.advancedProgress
@@ -133,6 +140,7 @@ fun TimerScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.weight(1f))
+            ReadingCat()
             Text(formatHms(elapsed), style = MaterialTheme.typography.displayLarge)
             Text(
                 if (running) "Reading..." else if (elapsed > 0) "Paused" else "Ready",
@@ -258,4 +266,16 @@ private fun formatHms(ms: Long): String {
     val m = (totalSec % 3600) / 60
     val s = totalSec % 60
     return String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+}
+
+/** Decorative: "Reading Cat" by JuanMakes (LottieFiles), Lottie Simple License. */
+@Composable
+private fun ReadingCat(modifier: Modifier = Modifier) {
+    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.reading_cat))
+    LottieAnimation(
+        composition = composition,
+        modifier = modifier.size(132.dp),
+        isPlaying = ValueAnimator.areAnimatorsEnabled(),
+        iterations = LottieConstants.IterateForever,
+    )
 }

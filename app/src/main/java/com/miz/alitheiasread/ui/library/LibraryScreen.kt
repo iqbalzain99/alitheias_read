@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookRepository
+import com.miz.alitheiasread.data.CoverLookupStore
 import com.miz.alitheiasread.data.BookStatus
 import com.miz.alitheiasread.data.parseTags
 import com.miz.alitheiasread.ui.components.BookCover
@@ -378,14 +379,21 @@ fun BookshelfGrid(
                 val visible = indices.flatMap { currentShelves.getOrNull(it).orEmpty() }
                 for (book in visible) {
                     if (book.coverUrl != null || !attempted.add(book.id)) continue
+                    // Already looked up once and found nothing: don't ask again next launch.
+                    if (CoverLookupStore.wasLookedUp(book.id)) continue
                     val docs = try {
                         repository.search("${book.title} ${book.author}")
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
+                        // Temporary failure: leave unmarked so the next launch retries.
                         continue
                     }
-                    val cover = docs.firstNotNullOfOrNull { it.coverUrl } ?: continue
+                    val cover = docs.firstNotNullOfOrNull { it.coverUrl }
+                    if (cover == null) {
+                        CoverLookupStore.markLookedUp(book.id)
+                        continue
+                    }
                     // Re-read before writing so an in-flight rating/progress edit is not overwritten.
                     val current = repository.getBook(book.id) ?: continue
                     if (current.coverUrl != null) continue
