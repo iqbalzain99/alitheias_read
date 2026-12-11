@@ -54,6 +54,7 @@ import com.miz.alitheiasread.data.BookFormat
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookSource
 import com.miz.alitheiasread.network.OpenLibraryDoc
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +70,8 @@ fun AddBookScreen(
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<OpenLibraryDoc>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
 
     var title by remember { mutableStateOf("") }
     var author by remember { mutableStateOf("") }
@@ -131,7 +134,16 @@ fun AddBookScreen(
                 onClick = {
                     scope.launch {
                         searching = true
-                        results = runCatching { repository.search(query) }.getOrDefault(emptyList())
+                        searched = true
+                        searchError = null
+                        try {
+                            results = repository.search(query)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            results = emptyList()
+                            searchError = "Couldn't reach Open Library. Check your connection."
+                        }
                         searching = false
                     }
                 },
@@ -150,7 +162,14 @@ fun AddBookScreen(
                         }
                     )
                 }
-            } else if (query.isNotBlank()) {
+            } else if (searchError != null) {
+                Text(
+                    searchError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            } else if (searched && query.isNotBlank()) {
                 Text(
                     "No results. Try a different title, or add it manually below.",
                     style = MaterialTheme.typography.bodySmall,

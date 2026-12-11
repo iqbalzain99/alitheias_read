@@ -61,8 +61,9 @@ class BookRepository(
     suspend fun search(query: String): List<OpenLibraryDoc> = api.search(searchQuery(query)).docs
 
     /**
-     * Re-fetches cover/pages/ISBN and fills only blanks, so good local data is
-     * never downgraded. Returns false when Open Library has no match.
+     * Re-fetches cover/pages/ISBN from the best Open Library match. User-owned
+     * fields (title, author, notes, rating, status, progress) are never touched.
+     * Returns false when there is no match or nothing actually changed.
      */
     suspend fun updateMetadata(book: Book): Boolean {
         val isbn = book.isbn?.let(::normalizeIsbn)
@@ -71,7 +72,8 @@ class BookRepository(
         // Re-read before writing so a stale screen snapshot cannot clobber edits.
         val current = dao.getById(book.id) ?: return false
         val merged = current.withRemoteMetadata(doc)
-        if (merged != current) dao.update(merged)
+        if (merged == current) return false
+        dao.update(merged)
         return true
     }
 
@@ -90,7 +92,7 @@ class BookRepository(
     }
 }
 
-/** Remote metadata may only fill blank fields; user-owned fields stay untouched. */
+/** Remote metadata refreshes cover/pages/ISBN; user-owned fields are never touched. */
 fun Book.withRemoteMetadata(doc: OpenLibraryDoc): Book = copy(
     coverUrl = doc.coverUrl ?: coverUrl,
     pageCount = doc.pagesMedian?.takeIf { it > 0 } ?: pageCount,

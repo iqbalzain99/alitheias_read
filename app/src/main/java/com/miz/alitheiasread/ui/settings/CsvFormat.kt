@@ -91,7 +91,7 @@ fun parseCsv(text: String, existing: List<Book>): CsvImportResult {
                 review = field("review"),
                 note = field("notes"),
                 status = statusFor(field("shelf")),
-                addedAt = parseDate(field("dateAdded")) ?: 0L,
+                addedAt = parseDate(field("dateAdded")) ?: System.currentTimeMillis(),
                 finishedAt = parseDate(field("dateRead"))
             )
         )
@@ -153,7 +153,7 @@ private fun headerIndex(header: List<String>): Map<String, Int> {
         when (raw.replace("\uFEFF", "").trim().lowercase()) {
             "title" -> index["title"] = column
             "author", "authors" -> index["author"] = column
-            "isbn" -> index["isbn"] = column
+            "isbn", "isbn13", "isbn 13", "isbn-13" -> index["isbn"] = column
             "my rating", "rating" -> index["rating"] = column
             "number of pages", "pages" -> index["pages"] = column
             "exclusive shelf", "shelf" -> index["shelf"] = column

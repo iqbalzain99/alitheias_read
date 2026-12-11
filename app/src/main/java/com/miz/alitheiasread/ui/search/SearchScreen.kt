@@ -39,6 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.network.OpenLibraryDoc
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,9 @@ class SearchViewModel(private val repo: BookRepository) : ViewModel() {
     private val _searching = MutableStateFlow(false)
     val searching = _searching.asStateFlow()
 
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+
     private val _addedKeys = MutableStateFlow<Set<String>>(emptySet())
     val addedKeys = _addedKeys.asStateFlow()
 
@@ -72,10 +76,17 @@ class SearchViewModel(private val repo: BookRepository) : ViewModel() {
         job = viewModelScope.launch {
             delay(400)
             _searching.value = true
-            runCatching { repo.search(value) }
-                .onSuccess { _results.value = it }
-                .onFailure { _results.value = emptyList() }
-            _searching.value = false
+            _error.value = null
+            try {
+                _results.value = repo.search(value)
+                _searching.value = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _results.value = emptyList()
+                _error.value = "Couldn't reach Open Library. Check your connection."
+                _searching.value = false
+            }
         }
     }
 
@@ -94,6 +105,7 @@ fun SearchScreen(repository: BookRepository) {
     val results by vm.results.collectAsStateWithLifecycle()
     val searching by vm.searching.collectAsStateWithLifecycle()
     val addedKeys by vm.addedKeys.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
 
     Scaffold(topBar = { TopAppBar(title = { Text("Search") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -112,6 +124,13 @@ fun SearchScreen(repository: BookRepository) {
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .padding(16.dp)
+            )
+        } else if (error != null) {
+            Text(
+                error.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp)
             )
         } else if (results.isEmpty() && vm.query.isNotBlank()) {
             Text(

@@ -163,5 +163,6 @@ object BackupJson {
         )
     )
 
-    fun decode(text: String): Backup = json.decodeFromString(Backup.serializer(), text)
+    fun decode(text: String): Backup =
+        json.decodeFromString(Backup.serializer(), text.removePrefix("\uFEFF"))
 }

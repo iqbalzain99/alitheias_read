@@ -67,7 +67,8 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
         status = null
         scope.launch {
             try {
-                status = block()
+                // Leaving the screen must not truncate a file that is being written.
+                status = withContext(NonCancellable) { block() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -286,6 +287,10 @@ private suspend fun restoreFrom(context: Context, uri: Uri, repository: BookRepo
     val text = withContext(Dispatchers.IO) { readText(context, uri) }
     val backup = withContext(Dispatchers.Default) { BackupJson.decode(text) }
     require(backup.formatVersion == 1) { "Unsupported backup version ${backup.formatVersion}" }
+    require(backup.books.isNotEmpty()) { "This backup file contains no books - nothing was changed." }
+    require(backup.books.any { it.title.isNotBlank() }) {
+        "This file does not look like an Alitheia's Read backup - nothing was changed."
+    }
 
     // A restore wipes the library before inserting, so keep a snapshot to fall back to.
     val snapshot = withContext(Dispatchers.IO) {
@@ -316,6 +321,10 @@ private suspend fun restoreFrom(context: Context, uri: Uri, repository: BookRepo
 }
 
 /** Wipes the library, inserts [backup] and remaps session/memo book ids. */
+// ponytail: not a single Room transaction - the repository has no transaction
+// API. restoreFrom() keeps an in-memory snapshot and re-applies it on failure,
+// which covers the realistic failure modes; add a DAO @Transaction if the
+// library ever grows into the thousands.
 private suspend fun applyBackup(backup: Backup, repository: BookRepository): Int {
     val idMap = mutableMapOf<Long, Long>()
     var restored = 0
