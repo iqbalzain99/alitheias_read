@@ -144,7 +144,7 @@ class ReaderViewModel(
         val secure = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
         val request = Request.Builder().url(secure).build()
         val text = okHttp.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+            if (!resp.isSuccessful) throw IOException(httpMessage(resp.code))
             val body = resp.body ?: throw IOException("Empty response")
             if (body.contentLength() > ReaderText.MAX_BYTES) throw IOException(ReaderText.TOO_LARGE)
             body.byteStream().use { ReaderText.readText(it) }
@@ -155,6 +155,15 @@ class ReaderViewModel(
             if (!tmp.renameTo(cached)) tmp.delete()
         }
         return text
+    }
+
+    /** Archive.org answers 401/403 for lending-restricted scans; say so instead of "HTTP 403". */
+    private fun httpMessage(code: Int): String = when (code) {
+        401, 403 -> "This edition can't be read here - the text is lending-restricted. " +
+            "Import your own file or pick a public-domain edition."
+        404 -> "The text for this book is no longer available on archive.org."
+        in 500..599 -> "Archive.org is having trouble right now. Try again later."
+        else -> "Couldn't load the book (HTTP $code)."
     }
 
     private fun readUri(uriString: String): String {

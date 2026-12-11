@@ -40,6 +40,7 @@ data class OpenLibraryDoc(
     @SerialName("author_name") val authorName: List<String> = emptyList(),
     @SerialName("cover_i") val coverId: Long? = null,
     @SerialName("has_fulltext") val hasFulltext: Boolean = false,
+    @SerialName("ebook_access") val ebookAccess: String? = null,
     val ia: List<String> = emptyList(),
     @SerialName("number_of_pages_median") val pagesMedian: Int? = null,
     val isbn: List<String> = emptyList()
@@ -49,16 +50,23 @@ data class OpenLibraryDoc(
     val coverUrl: String?
         get() = coverId?.let { "https://covers.openlibrary.org/b/id/$it-M.jpg" }
 
+    /**
+     * "has_fulltext" only means the text exists in the lending library, where
+     * archive.org answers 401/403. Only a public scan can actually be read here.
+     */
+    val readable: Boolean get() = ebookAccess == "public" && hasFulltext
+
     val fullTextUrl: String?
-        get() = if (hasFulltext) {
+        get() = if (readable) {
             ia.firstOrNull()?.let { "https://archive.org/download/$it/${it}_djvu.txt" }
         } else null
 
-    /** "ISBN · 412 pages" summary for result rows; null when both are missing. */
+    /** "ISBN · 412 pages · Readable" summary for result rows; null when nothing is known. */
     val editionLine: String?
         get() = listOfNotNull(
             isbn.firstOrNull { it.isNotBlank() },
-            pagesMedian?.takeIf { it > 0 }?.let { "$it pages" }
+            pagesMedian?.takeIf { it > 0 }?.let { "$it pages" },
+            if (readable) "Readable" else null
         ).joinToString(" · ").ifBlank { null }
 }
 
@@ -68,7 +76,7 @@ interface OpenLibraryService {
         @Query("q") query: String,
         @Query("limit") limit: Int = 10,
         @Query("fields") fields: String =
-            "key,title,author_name,cover_i,has_fulltext,ia,number_of_pages_median,isbn"
+            "key,title,author_name,cover_i,has_fulltext,ebook_access,ia,number_of_pages_median,isbn"
     ): OpenLibraryResponse
 }
 
