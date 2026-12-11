@@ -50,6 +50,7 @@ class AppContainer(context: Context) {
     private val db = AppDatabase.get(context)
 
     val repository: BookRepository = BookRepository(
+        db,
         db.bookDao(),
         OpenLibraryClient.service,
         db.readingSessionDao(),

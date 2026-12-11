@@ -40,6 +40,7 @@ class AppUiTest {
             AppDatabase::class.java
         ).build()
         repo = BookRepository(
+            db,
             db.bookDao(),
             object : OpenLibraryService {
                 override suspend fun search(query: String, limit: Int, fields: String): OpenLibraryResponse =

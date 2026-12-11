@@ -292,39 +292,14 @@ private suspend fun restoreFrom(context: Context, uri: Uri, repository: BookRepo
         "This file does not look like an Alitheia's Read backup - nothing was changed."
     }
 
-    // A restore wipes the library before inserting, so keep a snapshot to fall back to.
-    val snapshot = withContext(Dispatchers.IO) {
-        val books = repository.allBooks.first()
-        val memos = books.flatMap { repository.observeMemos(it.id).first() }
-        BackupJson.encode(books, repository.allSessions.first(), memos)
-    }
-
-    val restored = try {
-        withContext(NonCancellable) { applyBackup(backup, repository) }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        val rolledBack = runCatching {
-            withContext(NonCancellable) { applyBackup(BackupJson.decode(snapshot), repository) }
-        }.isSuccess
-        throw IllegalStateException(
-            if (rolledBack) {
-                "Restore failed, so your previous library was put back. (${e.message ?: e.javaClass.simpleName})"
-            } else {
-                "Restore failed and the rollback failed too - re-import your backup file. " +
-                    "(${e.message ?: e.javaClass.simpleName})"
-            },
-            e
-        )
+    // One transaction: if anything throws, the previous library comes back on its own.
+    val restored = withContext(NonCancellable) {
+        repository.inTransaction { applyBackup(backup, repository) }
     }
     return "Restored $restored books"
 }
 
 /** Wipes the library, inserts [backup] and remaps session/memo book ids. */
-// ponytail: not a single Room transaction - the repository has no transaction
-// API. restoreFrom() keeps an in-memory snapshot and re-applies it on failure,
-// which covers the realistic failure modes; add a DAO @Transaction if the
-// library ever grows into the thousands.
 private suspend fun applyBackup(backup: Backup, repository: BookRepository): Int {
     val idMap = mutableMapOf<Long, Long>()
     var restored = 0

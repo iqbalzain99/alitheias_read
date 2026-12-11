@@ -1,5 +1,6 @@
 package com.miz.alitheiasread.data
 
+import androidx.room.withTransaction
 import com.miz.alitheiasread.network.OpenLibraryDoc
 import com.miz.alitheiasread.network.OpenLibraryService
 import com.miz.alitheiasread.network.normalizeIsbn
@@ -11,11 +12,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 class BookRepository(
+    private val db: AppDatabase,
     private val dao: BookDao,
     private val api: OpenLibraryService,
     private val sessions: ReadingSessionDao,
     private val memos: MemoDao
 ) {
+    /** Runs [block] in one DB transaction; any throw rolls the whole thing back. */
+    suspend fun <T> inTransaction(block: suspend () -> T): T = db.withTransaction(block)
+
     // Outlives screens: progress/notes must survive the ViewModel being cleared.
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
