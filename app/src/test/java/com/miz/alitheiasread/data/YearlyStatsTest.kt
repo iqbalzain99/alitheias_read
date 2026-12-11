@@ -77,7 +77,7 @@ class YearlyStatsTest {
     }
 
     @Test
-    fun sessionsDrivePagesTimeAndDays() {
+    fun sessionsDriveTimeAndDaysAndPagesFollowFinishedBooks() {
         val books = listOf(book("A", pages = 999, finish = at(2024, 5, 1)))
         val sessions = listOf(
             session(at(2024, 5, 1), 30, 10),
@@ -86,9 +86,29 @@ class YearlyStatsTest {
         )
         val summary = computeYearlySummary(books, sessions, 2024, utc)
         assertEquals(2, summary.sessionCount)
-        assertEquals(15, summary.pagesRead)
+        assertEquals(999, summary.pagesRead)
         assertEquals(50 * 60_000L, summary.readingTimeMs)
         assertEquals(2, summary.readingDays)
+    }
+
+    @Test
+    fun pagesFallBackToLoggedSessionsWhenNoPageCounts() {
+        val books = listOf(book("A", pages = 0, finish = at(2024, 5, 1)))
+        val sessions = listOf(session(at(2024, 5, 1), 30, 10))
+        val summary = computeYearlySummary(books, sessions, 2024, utc)
+        assertEquals(10, summary.pagesRead)
+    }
+
+    @Test
+    fun finishedBookWithoutDateCountsInItsAddedYear() {
+        val undated = book("Undated", finish = null).copy(
+            status = BookStatus.FINISHED,
+            addedAt = at(2024, 7, 1)
+        )
+        val summary = computeYearlySummary(listOf(undated), emptyList(), 2024, utc)
+        assertEquals(1, summary.booksFinished)
+        assertEquals(1, summary.monthlyFinished[6])
+        assertEquals(0, computeYearlySummary(listOf(undated), emptyList(), 2023, utc).booksFinished)
     }
 
     @Test

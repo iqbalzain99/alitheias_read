@@ -22,8 +22,8 @@ data class YearlySummary(
 
 /**
  * Year-scoped reading summary. Pure so it can be unit tested.
- * "Pages read" prefers pages actually logged in sessions and falls back to the
- * page count of books finished that year when no sessions were tracked.
+ * "Pages read" is the page count of books finished that year (same rule as Stats),
+ * falling back to pages logged in sessions when no page counts are known.
  */
 fun computeYearlySummary(
     books: List<Book>,
@@ -34,11 +34,19 @@ fun computeYearlySummary(
     fun inYear(ms: Long?): Boolean =
         ms != null && ms > 0 && Instant.ofEpochMilli(ms).atZone(zone).year == year
 
-    val finished = books.filter { inYear(it.finishedAt) }
+    // A book marked FINISHED without a date still belongs to a year: use when it was added.
+    fun finishMillis(book: Book): Long? =
+        book.finishedAt?.takeIf { it > 0 }
+            ?: book.addedAt.takeIf { it > 0 && book.status == BookStatus.FINISHED }
+
+    val finishedInYear = books
+        .mapNotNull { book -> finishMillis(book)?.let { book to it } }
+        .filter { (_, ms) -> inYear(ms) }
+    val finished = finishedInYear.map { it.first }
     val yearSessions = sessions.filter { inYear(it.startedAtMs) }
 
     val loggedPages = yearSessions.sumOf { it.pagesRead }
-    val pages = if (loggedPages > 0) loggedPages else finished.sumOf { it.pageCount }
+    val pages = finished.sumOf { it.pageCount }.takeIf { it > 0 } ?: loggedPages
 
     val days = yearSessions
         .map { Instant.ofEpochMilli(it.startedAtMs).atZone(zone).toLocalDate().toEpochDay() }
@@ -48,7 +56,9 @@ fun computeYearlySummary(
     finished.forEach { if (it.rating in 1..5) ratingCounts[it.rating - 1]++ }
 
     val monthly = IntArray(12)
-    finished.forEach { monthly[Instant.ofEpochMilli(it.finishedAt!!).atZone(zone).monthValue - 1]++ }
+    finishedInYear.forEach { (_, ms) ->
+        monthly[Instant.ofEpochMilli(ms).atZone(zone).monthValue - 1]++
+    }
 
     val fastest = finished
         .filter { it.startedAt != null && it.finishedAt != null && it.finishedAt > it.startedAt }

@@ -26,8 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -44,10 +46,14 @@ import com.miz.alitheiasread.data.BookFormat
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,6 +63,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 data class ReaderState(
     val loading: Boolean = true,
@@ -64,7 +71,8 @@ data class ReaderState(
     val title: String = "",
     val text: String? = null,
     val pdfPageCount: Int = 0,
-    val initialPosition: Int = 0
+    val initialPosition: Int = 0,
+    val initialProgress: Float = 0f
 )
 
 class ReaderViewModel(
@@ -79,6 +87,7 @@ class ReaderViewModel(
 
     private var book: Book? = null
     private var renderer: PdfRenderer? = null
+    private val pdfLock = Mutex()
     private val okHttp = OkHttpClient()
     private var lastPosition = -1
     private var lastProgress = -1f
@@ -97,7 +106,7 @@ class ReaderViewModel(
             book = b
             lastPosition = b.position
             lastProgress = b.progress
-            _state.update { it.copy(title = b.title, initialPosition = b.position) }
+            _state.update { it.copy(title = b.title, initialPosition = b.position, initialProgress = b.progress) }
             if (b.format == BookFormat.PDF) loadPdf(b) else loadText(b)
         }
     }
@@ -155,21 +164,23 @@ class ReaderViewModel(
     }
 
     suspend fun renderPage(page: Int): Bitmap? = withContext(Dispatchers.IO) {
-        val r = renderer ?: return@withContext null
-        try {
-            val p = r.openPage(page)
-            val targetWidth = min(p.width, 1200)
-            val scale = targetWidth.toFloat() / p.width
-            val bmp = Bitmap.createBitmap(
-                (p.width * scale).toInt(),
-                (p.height * scale).toInt(),
-                Bitmap.Config.ARGB_8888
-            )
-            p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            p.close()
-            bmp
-        } catch (e: Exception) {
-            null
+        pdfLock.withLock {
+            val r = renderer ?: return@withLock null
+            try {
+                val p = r.openPage(page)
+                val targetWidth = min(p.width, 1200)
+                val scale = targetWidth.toFloat() / p.width
+                val bmp = Bitmap.createBitmap(
+                    (p.width * scale).toInt(),
+                    (p.height * scale).toInt(),
+                    Bitmap.Config.ARGB_8888
+                )
+                p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                p.close()
+                bmp
+            } catch (e: Exception) {
+                null
+            }
         }
     }
 
@@ -182,7 +193,13 @@ class ReaderViewModel(
     }
 
     override fun onCleared() {
-        renderer?.close()
+        // PdfRenderer is not thread-safe: never close it while a page is rendering.
+        runBlocking {
+            pdfLock.withLock {
+                renderer?.close()
+                renderer = null
+            }
+        }
     }
 }
 
@@ -222,7 +239,7 @@ fun ReaderScreen(
                         color = MaterialTheme.colorScheme.error
                     )
                 state.text != null ->
-                    TextReader(state.text!!, state.initialPosition, vm::savePosition)
+                    TextReader(state.text!!, state.initialProgress, vm::savePosition)
                 state.pdfPageCount > 0 ->
                     PdfReader(vm, state.pdfPageCount, state.initialPosition, vm::savePosition)
             }
@@ -233,10 +250,17 @@ fun ReaderScreen(
 @Composable
 private fun TextReader(
     text: String,
-    initialPosition: Int,
+    initialProgress: Float,
     onProgress: (Int, Float) -> Unit
 ) {
-    val scrollState = rememberScrollState(initial = initialPosition)
+    val scrollState = rememberScrollState()
+    // Pixels from a previous layout are meaningless after a rotation: restore the ratio.
+    LaunchedEffect(Unit) {
+        if (initialProgress > 0f) {
+            snapshotFlow { scrollState.maxValue }.first { it > 0 }
+            scrollState.scrollTo((scrollState.maxValue * initialProgress).roundToInt())
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
             val max = scrollState.maxValue.coerceAtLeast(1)

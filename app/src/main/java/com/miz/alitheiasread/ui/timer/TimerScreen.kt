@@ -69,17 +69,27 @@ fun TimerScreen(
     var showLeave by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // Last observed wall clock, saved so a process kill cannot inflate the session.
+    var lastTickMs by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
 
     // Only runs while the timer does; cancelled when paused or when this screen leaves.
     LaunchedEffect(running) {
         while (running) {
-            nowMs = System.currentTimeMillis()
+            lastTickMs = System.currentTimeMillis()
             delay(1000)
         }
     }
+    // After process death the clock jumped; rebase the run start so the dead time is not counted.
+    LaunchedEffect(Unit) {
+        if (running) {
+            val now = System.currentTimeMillis()
+            val alive = (lastTickMs - runStartedAt).coerceAtLeast(0L)
+            runStartedAt = now - alive
+            lastTickMs = now
+        }
+    }
 
-    val elapsed = elapsedMs(accumulatedMs, runStartedAt, nowMs, running)
+    val elapsed = elapsedMs(accumulatedMs, runStartedAt, lastTickMs, running)
     val hasSession = running || accumulatedMs > 0
 
     fun pause() {
