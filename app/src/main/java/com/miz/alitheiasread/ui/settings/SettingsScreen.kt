@@ -72,7 +72,7 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                status = "Failed: ${e.message ?: "unknown error"}"
+                status = "Failed: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 busy = false
             }
@@ -262,8 +262,12 @@ private fun DataRow(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 private fun readText(context: Context, uri: Uri): String {
-    val stream = context.contentResolver.openInputStream(uri)
-        ?: throw IOException("Could not open the selected file")
+    val stream = try {
+        context.contentResolver.openInputStream(uri)
+    } catch (e: Exception) {
+        // Some document providers throw NPE instead of IOException; keep the cause visible.
+        throw IOException("Could not open the file (${e.javaClass.simpleName})", e)
+    } ?: throw IOException("Could not open the selected file")
     stream.use { input ->
         val buffer = ByteArray(MaxImportBytes + 1)
         var total = 0

@@ -7,6 +7,7 @@ import com.miz.alitheiasread.data.BookStatus
 import com.miz.alitheiasread.data.Memo
 import com.miz.alitheiasread.data.ReadingSession
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupFormatTest {
@@ -71,5 +72,14 @@ class BackupFormatTest {
         assertEquals(1, backup.books.size)
         assertEquals("Dune", backup.books.single().title)
         assertEquals(BookSource.MANUAL, backup.books.single().toBook().source)
+    }
+
+    @Test
+    fun encodedJsonKeepsDefaultsSoFieldsAreNotDropped() {
+        // encodeDefaults=false silently omitted formatVersion/sessions; this locks it down.
+        val json = BackupJson.encode(emptyList(), emptyList(), emptyList(), exportedAt = 1L)
+        assertTrue("formatVersion missing", json.contains("formatVersion"))
+        assertTrue("sessions missing", json.contains("sessions"))
+        assertTrue("memos missing", json.contains("memos"))
     }
 }

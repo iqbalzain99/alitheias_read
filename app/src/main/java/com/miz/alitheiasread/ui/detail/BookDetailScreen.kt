@@ -408,8 +408,10 @@ fun BookDetailScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (memoText.isNotBlank()) {
-                            scope.launch { repository.addMemo(Memo(bookId = bookId, text = memoText.trim())) }
+                        val text = memoText.trim()
+                        if (text.isNotBlank()) {
+                            // Capture before clearing: the coroutine would otherwise read "".
+                            scope.launch { repository.addMemo(Memo(bookId = bookId, text = text)) }
                             memoText = ""
                             showMemoDialog = false
                         }

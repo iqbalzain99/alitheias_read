@@ -55,7 +55,11 @@ import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookSource
 import com.miz.alitheiasread.network.OpenLibraryDoc
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,8 +86,8 @@ fun AddBookScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                if (!importBook(context, repository, uri)) {
-                    Toast.makeText(context, "Only PDF or text files", Toast.LENGTH_SHORT).show()
+                importBook(context, repository, uri)?.let {
+                    Toast.makeText(context, it, Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -270,19 +274,33 @@ private fun SearchResultRow(doc: OpenLibraryDoc, onAdd: () -> Unit) {
     }
 }
 
-private suspend fun importBook(context: Context, repository: BookRepository, uri: Uri): Boolean {
+private suspend fun importBook(context: Context, repository: BookRepository, uri: Uri): String? {
     val displayName = queryDisplayName(context, uri) ?: "Untitled"
     val title = displayName.substringBeforeLast('.')
     val ext = displayName.substringAfterLast('.', "").lowercase()
     val format = when (ext) {
         "pdf" -> BookFormat.PDF
         "txt", "md", "html", "htm" -> BookFormat.TXT
-        else -> null
-    } ?: return false
+        else -> return "Only PDF or text files can be imported"
+    }
 
+    // Copy into app storage: a SAF grant can expire and some providers refuse reads later.
+    val dir = File(context.filesDir, "books").apply { mkdirs() }
+    val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    val dest = File(dir, "${System.currentTimeMillis()}-$safeName")
     try {
-        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    } catch (_: SecurityException) {
+        withContext(Dispatchers.IO) {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("Could not open the selected file")
+            input.use { src -> dest.outputStream().use { src.copyTo(it) } }
+        }
+    } catch (e: Exception) {
+        dest.delete()
+        return "Couldn't copy the file: ${e.message ?: e.javaClass.simpleName}"
+    }
+    if (dest.length() == 0L) {
+        dest.delete()
+        return "The selected file is empty"
     }
 
     repository.add(
@@ -290,11 +308,11 @@ private suspend fun importBook(context: Context, repository: BookRepository, uri
             title = title.ifBlank { "Untitled" },
             author = "Unknown",
             source = BookSource.DEVICE,
-            fileUri = uri.toString(),
+            fileUri = Uri.fromFile(dest).toString(),
             format = format
         )
     )
-    return true
+    return null
 }
 
 private fun queryDisplayName(context: Context, uri: Uri): String? {

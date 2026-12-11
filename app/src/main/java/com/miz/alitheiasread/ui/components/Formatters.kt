@@ -5,6 +5,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 fun formatDuration(ms: Long): String {
+    if (ms <= 0L) return "0m"
+    if (ms < 60_000L) return "<1m"
     val totalMinutes = ms / 60_000
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60

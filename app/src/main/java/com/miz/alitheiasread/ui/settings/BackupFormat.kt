@@ -145,6 +145,9 @@ object BackupJson {
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
+        // Without this, fields equal to their default (formatVersion, empty lists,
+        // empty strings) are omitted and the file cannot be trusted as a backup.
+        encodeDefaults = true
     }
 
     fun encode(
