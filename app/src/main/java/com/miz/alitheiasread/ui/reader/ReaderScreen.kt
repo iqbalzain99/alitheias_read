@@ -28,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -377,7 +376,7 @@ fun ReaderScreen(
 
 private val ReaderHorizontalPadding = 20.dp
 private val ReaderTopInset = 56.dp
-private val IndicatorReserve = 56.dp
+private val IndicatorReserve = 72.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -527,6 +526,7 @@ private fun TextReader(
             PageIndicator(
                 page = pagerState.currentPage,
                 pageCount = pageCount,
+                onSeek = { target -> scope.launch { pagerState.scrollToPage(target) } },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -616,22 +616,38 @@ private fun StepRow(label: String, value: String, onMinus: () -> Unit, onPlus: (
 }
 
 @Composable
-private fun PageIndicator(page: Int, pageCount: Int, modifier: Modifier = Modifier) {
+private fun PageIndicator(
+    page: Int,
+    pageCount: Int,
+    onSeek: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // The label follows the thumb while dragging; the pager moves once, on
+    // release, so scrubbing a 2000-page book does not lay out every page between.
+    var dragPage by remember { mutableStateOf<Int?>(null) }
     Column(
         modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .padding(horizontal = 20.dp)
     ) {
         Text(
-            "${page + 1} / $pageCount",
+            "${(dragPage ?: page) + 1} / $pageCount",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
-        LinearProgressIndicator(
-            progress = { progressForPage(page, pageCount).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-        )
+        if (pageCount > 1) {
+            Slider(
+                value = (dragPage ?: page).toFloat(),
+                onValueChange = { dragPage = it.roundToInt() },
+                onValueChangeFinished = {
+                    dragPage?.let(onSeek)
+                    dragPage = null
+                },
+                valueRange = 0f..(pageCount - 1).toFloat(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
