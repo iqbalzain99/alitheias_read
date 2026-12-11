@@ -287,40 +287,58 @@ private suspend fun restoreFrom(context: Context, uri: Uri, repository: BookRepo
     val backup = withContext(Dispatchers.Default) { BackupJson.decode(text) }
     require(backup.formatVersion == 1) { "Unsupported backup version ${backup.formatVersion}" }
 
-    val idMap = mutableMapOf<Long, Long>()
-    var restored = 0
-    try {
-        withContext(NonCancellable) {
-            repository.allBooks.first().forEach { repository.delete(it) }
-            backup.books.forEach { dto ->
-                idMap[dto.id] = repository.add(dto.toBook().copy(id = 0))
-                restored++
-            }
-            backup.sessions.forEach { dto ->
-                val bookId = idMap[dto.bookId] ?: return@forEach
-                repository.addSession(dto.toSession().copy(id = 0, bookId = bookId))
-            }
-            backup.memos.forEach { dto ->
-                val bookId = idMap[dto.bookId] ?: return@forEach
-                repository.addMemo(dto.toMemo().copy(id = 0, bookId = bookId))
-            }
-            // addSession increments totalReadingTimeMs, so restore the backed-up total.
-            backup.books.forEach { dto ->
-                val bookId = idMap[dto.id] ?: return@forEach
-                val book = repository.getBook(bookId) ?: return@forEach
-                if (book.totalReadingTimeMs != dto.totalReadingTimeMs) {
-                    repository.update(book.copy(totalReadingTimeMs = dto.totalReadingTimeMs))
-                }
-            }
-        }
+    // A restore wipes the library before inserting, so keep a snapshot to fall back to.
+    val snapshot = withContext(Dispatchers.IO) {
+        val books = repository.allBooks.first()
+        val memos = books.flatMap { repository.observeMemos(it.id).first() }
+        BackupJson.encode(books, repository.allSessions.first(), memos)
+    }
+
+    val restored = try {
+        withContext(NonCancellable) { applyBackup(backup, repository) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        val rolledBack = runCatching {
+            withContext(NonCancellable) { applyBackup(BackupJson.decode(snapshot), repository) }
+        }.isSuccess
         throw IllegalStateException(
-            "Restore stopped after $restored of ${backup.books.size} books. " +
-                "The library may be incomplete; try restoring again. (${e.message ?: e.javaClass.simpleName})",
+            if (rolledBack) {
+                "Restore failed, so your previous library was put back. (${e.message ?: e.javaClass.simpleName})"
+            } else {
+                "Restore failed and the rollback failed too - re-import your backup file. " +
+                    "(${e.message ?: e.javaClass.simpleName})"
+            },
             e
         )
     }
     return "Restored $restored books"
+}
+
+/** Wipes the library, inserts [backup] and remaps session/memo book ids. */
+private suspend fun applyBackup(backup: Backup, repository: BookRepository): Int {
+    val idMap = mutableMapOf<Long, Long>()
+    var restored = 0
+    repository.allBooks.first().forEach { repository.delete(it) }
+    backup.books.forEach { dto ->
+        idMap[dto.id] = repository.add(dto.toBook().copy(id = 0))
+        restored++
+    }
+    backup.sessions.forEach { dto ->
+        val bookId = idMap[dto.bookId] ?: return@forEach
+        repository.addSession(dto.toSession().copy(id = 0, bookId = bookId))
+    }
+    backup.memos.forEach { dto ->
+        val bookId = idMap[dto.bookId] ?: return@forEach
+        repository.addMemo(dto.toMemo().copy(id = 0, bookId = bookId))
+    }
+    // addSession increments totalReadingTimeMs, so restore the backed-up total.
+    backup.books.forEach { dto ->
+        val bookId = idMap[dto.id] ?: return@forEach
+        val book = repository.getBook(bookId) ?: return@forEach
+        if (book.totalReadingTimeMs != dto.totalReadingTimeMs) {
+            repository.update(book.copy(totalReadingTimeMs = dto.totalReadingTimeMs))
+        }
+    }
+    return restored
 }

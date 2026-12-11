@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -130,8 +131,9 @@ private fun CalendarCard(days: Set<Long>) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             val month = YearMonth.now()
+            val locale = LocalConfiguration.current.locales[0]
             Text(
-                month.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) +
+                month.month.getDisplayName(java.time.format.TextStyle.FULL, locale) +
                     " ${month.year}",
                 style = MaterialTheme.typography.titleMedium
             )
