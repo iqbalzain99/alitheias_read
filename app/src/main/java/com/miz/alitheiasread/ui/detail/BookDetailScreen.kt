@@ -629,7 +629,10 @@ private fun statusChips(): List<Pair<String, String>> = listOf(
 
 private fun progressLabel(progress: Float, pageCount: Int): String {
     val pct = (progress * 100).toInt()
-    if (pageCount <= 0) return "Progress: $pct%"
-    val page = (progress * pageCount).toInt().coerceIn(0, pageCount)
-    return "Progress: $pct% · page $page of $pageCount"
+    // A started book is never "0%" / "page 0": the reader's pages are finer than
+    // the printed page count, so both floors can land on zero.
+    val pctLabel = if (progress > 0f && pct == 0) "<1" else "$pct"
+    if (pageCount <= 0) return "Progress: $pctLabel%"
+    val page = (progress * pageCount).toInt().coerceIn(if (progress > 0f) 1 else 0, pageCount)
+    return "Progress: $pctLabel% · page $page of $pageCount"
 }
