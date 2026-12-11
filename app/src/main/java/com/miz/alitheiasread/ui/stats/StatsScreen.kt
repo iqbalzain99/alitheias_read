@@ -2,6 +2,7 @@ package com.miz.alitheiasread.ui.stats
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -44,13 +47,16 @@ import com.miz.alitheiasread.data.computeStreak
 import com.miz.alitheiasread.data.epochDay
 import com.miz.alitheiasread.ui.components.formatDuration
 import com.miz.alitheiasread.ui.settings.ReadingGoalStore
+import com.miz.alitheiasread.ui.theme.AppCard
+import com.miz.alitheiasread.ui.theme.EmptyState
+import com.miz.alitheiasread.ui.theme.SectionHeader
+import com.miz.alitheiasread.ui.theme.Spacing
 import java.time.Instant
 import java.time.Year
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.min
 
 data class BookStats(
     val finishedCount: Int = 0,
@@ -114,10 +120,10 @@ fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
     Scaffold(topBar = { TopAppBar(title = { Text("Stats") }) }) { padding ->
         if (books.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text(
-                    "No books yet",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                EmptyState(
+                    icon = Icons.Filled.Star,
+                    title = "No books yet",
+                    detail = "Add a book and finish it to see your reading numbers."
                 )
             }
             return@Scaffold
@@ -128,84 +134,128 @@ fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(Spacing.screen)
         ) {
-            Button(
-                onClick = onOpenWrap,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Yearly Wrap") }
-            if (goal > 0) {
-                val year = Year.now().value
-                val done = remember(books, year) { finishedInYear(books, year) }
-                Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("$year reading goal", style = MaterialTheme.typography.titleSmall)
+            val year = Year.now().value
+            AppCard(modifier = Modifier.clickable(onClick = onOpenWrap)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Yearly Wrap", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "$done of $goal books · ${goalCaption(done, goal)}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        LinearProgressIndicator(
-                            progress = { (done.toFloat() / goal).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                            "Your $year in review",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 12.dp)
-            ) {
+
+            if (goal > 0) {
+                val done = remember(books, year) { finishedInYear(books, year) }
+                Spacer(Modifier.height(Spacing.item))
+                AppCard {
+                    Text(
+                        "$year reading goal",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "$done of $goal books",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        goalCaption(done, goal),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LinearProgressIndicator(
+                        progress = { (done.toFloat() / goal).coerceIn(0f, 1f) },
+                        color = MaterialTheme.colorScheme.secondary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.item)
+                    )
+                }
+            }
+
+            SectionHeader(
+                "At a glance",
+                modifier = Modifier.padding(top = Spacing.section, bottom = Spacing.item)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.item)) {
                 StatCard("Books read", stats.finishedCount.toString(), Modifier.weight(1f))
                 StatCard("Currently reading", stats.readingCount.toString(), Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp)) {
+            Spacer(Modifier.height(Spacing.item))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.item)) {
                 StatCard("Pages read", stats.totalPages.toString(), Modifier.weight(1f))
                 StatCard("Time reading", formatDuration(stats.totalTimeMs), Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp)) {
+            Spacer(Modifier.height(Spacing.item))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.item)) {
                 StatCard("Current streak", "${streak}d", Modifier.weight(1f))
                 StatCard("Longest streak", "${longest}d", Modifier.weight(1f))
             }
+            Spacer(Modifier.height(Spacing.item))
             StatCard(
                 "Average rating",
                 if (stats.averageRating == 0f) "—" else "%.1f".format(stats.averageRating),
-                Modifier.fillMaxWidth().padding(top = 12.dp)
+                Modifier.fillMaxWidth()
             )
 
-            Text(
+            SectionHeader(
                 "Library status",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                modifier = Modifier.padding(top = Spacing.section, bottom = Spacing.item)
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDonut(stats.finishedCount, stats.readingCount, stats.wantCount)
-                Spacer(Modifier.width(20.dp))
-                Column {
-                    LegendRow(MaterialTheme.colorScheme.primary, "Read (${stats.finishedCount})")
-                    LegendRow(MaterialTheme.colorScheme.secondary, "Reading (${stats.readingCount})")
-                    LegendRow(MaterialTheme.colorScheme.surfaceVariant, "Want (${stats.wantCount})")
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDonut(stats.finishedCount, stats.readingCount, stats.wantCount)
+                    Spacer(Modifier.width(Spacing.section))
+                    Column {
+                        LegendRow(MaterialTheme.colorScheme.primary, "Read (${stats.finishedCount})")
+                        LegendRow(MaterialTheme.colorScheme.secondary, "Reading (${stats.readingCount})")
+                        LegendRow(MaterialTheme.colorScheme.surfaceContainerHighest, "Want (${stats.wantCount})")
+                    }
                 }
             }
 
-            Text(
+            SectionHeader(
                 "Books finished per month",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                modifier = Modifier.padding(top = Spacing.section, bottom = Spacing.item)
             )
-            MonthChart(stats.perMonth)
+            AppCard {
+                MonthChart(stats.perMonth)
+            }
 
             if (stats.topRated.isNotEmpty()) {
-                Text(
+                SectionHeader(
                     "Top rated",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(top = Spacing.section, bottom = Spacing.item)
                 )
-                stats.topRated.forEach { book ->
-                    Text(
-                        "${book.title} — ${book.rating}/5",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    )
+                AppCard {
+                    stats.topRated.forEachIndexed { index, book ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (index == 0) 0.dp else Spacing.small),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                book.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "${book.rating}/5",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -214,11 +264,13 @@ fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
 
 @Composable
 private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier) {
-        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.titleLarge)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    AppCard(modifier) {
+        Text(value, style = MaterialTheme.typography.titleLarge)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -227,7 +279,7 @@ private fun StatusDonut(finished: Int, reading: Int, want: Int) {
     val total = (finished + reading + want).coerceAtLeast(1)
     val teal = MaterialTheme.colorScheme.primary
     val orange = MaterialTheme.colorScheme.secondary
-    val gray = MaterialTheme.colorScheme.surfaceVariant
+    val gray = MaterialTheme.colorScheme.surfaceContainerHighest
     Canvas(Modifier.size(120.dp)) {
         val stroke = 22.dp.toPx()
         val inset = stroke / 2
@@ -253,9 +305,12 @@ private fun StatusDonut(finished: Int, reading: Int, want: Int) {
 
 @Composable
 private fun LegendRow(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 3.dp)
+    ) {
         Box(Modifier.size(10.dp).background(color, CircleShape))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.small))
         Text(label, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -274,7 +329,7 @@ private fun MonthChart(data: List<Pair<String, Int>>) {
                     Modifier
                         .width(12.dp)
                         .height((count.toFloat() / maxCount * 80).dp)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall)
                 )
                 Text(label, style = MaterialTheme.typography.labelSmall)
             }

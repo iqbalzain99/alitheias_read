@@ -1,8 +1,10 @@
 package com.miz.alitheiasread.ui.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,17 +12,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -39,6 +46,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.network.OpenLibraryDoc
+import com.miz.alitheiasread.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -107,49 +115,95 @@ fun SearchScreen(repository: BookRepository) {
     val addedKeys by vm.addedKeys.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Search") }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-        OutlinedTextField(
-            value = vm.query,
-            onValueChange = vm::onQueryChange,
-            placeholder = { Text("Search Open Library") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        )
-        if (searching) {
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(16.dp)
-            )
-        } else if (error != null) {
-            Text(
-                error.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        } else if (results.isEmpty() && vm.query.isNotBlank()) {
-            Text(
-                "No results. Try another title, author, or ISBN.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Search", style = MaterialTheme.typography.headlineMedium) }
             )
         }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(results, key = { it.key }) { doc ->
-                SearchResultRow(
-                    doc = doc,
-                    added = doc.key in addedKeys,
-                    onAdd = { vm.add(doc) }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            TextField(
+                value = vm.query,
+                onValueChange = vm::onQueryChange,
+                placeholder = { Text("Search Open Library") },
+                leadingIcon = {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                shape = MaterialTheme.shapes.large,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.screen, vertical = Spacing.card)
+            )
+            when {
+                searching -> CircularProgressIndicator(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(Spacing.card)
+                )
+
+                error != null -> Text(
+                    error.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = Spacing.screen)
+                )
+
+                vm.query.isBlank() -> Text(
+                    "Search Open Library",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.screen)
                 )
             }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = Spacing.screen,
+                    end = Spacing.screen,
+                    top = Spacing.gap,
+                    bottom = Spacing.screen
+                ),
+                verticalArrangement = Arrangement.spacedBy(Spacing.gap)
+            ) {
+                if (!searching && error == null && results.isEmpty() && vm.query.isNotBlank()) {
+                    item {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = Spacing.section),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("No results", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Try another title, author, or ISBN.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                items(results, key = { it.key }) { doc ->
+                    SearchResultRow(
+                        doc = doc,
+                        added = doc.key in addedKeys,
+                        onAdd = { vm.add(doc) }
+                    )
+                }
+            }
         }
-    }
     }
 }
 
@@ -159,59 +213,83 @@ private fun SearchResultRow(
     added: Boolean,
     onAdd: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        if (doc.coverUrl != null) {
-            AsyncImage(
-                model = doc.coverUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(6.dp))
-            )
-        } else {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
-        }
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.card),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                doc.title,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                doc.author,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            doc.editionLine?.let {
-                Text(
-                    it,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (doc.coverUrl != null) {
+                AsyncImage(
+                    model = doc.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                )
+            } else {
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                 )
             }
-        }
-        Button(onClick = onAdd, enabled = !added) {
-            Text(if (added) "Added" else "Add")
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = Spacing.card)
+            ) {
+                Text(
+                    doc.title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    doc.author,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                doc.editionLine?.let {
+                    Text(
+                        it,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (added) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = Spacing.gap)
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        "Added",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = Spacing.gap)
+                    )
+                }
+            } else {
+                FilledTonalButton(onClick = onAdd) { Text("Add") }
+            }
         }
     }
 }

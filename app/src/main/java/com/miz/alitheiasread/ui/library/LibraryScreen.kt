@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
@@ -36,11 +37,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,11 @@ import com.miz.alitheiasread.data.parseTags
 import com.miz.alitheiasread.ui.components.BookCover
 import com.miz.alitheiasread.ui.components.coverHeightDp
 import com.miz.alitheiasread.ui.components.coverWidthDp
+import com.miz.alitheiasread.ui.theme.EmptyState
+import com.miz.alitheiasread.ui.theme.ShelfWoodHighlight
+import com.miz.alitheiasread.ui.theme.ShelfWoodMid
+import com.miz.alitheiasread.ui.theme.ShelfWoodShadow
+import com.miz.alitheiasread.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 
@@ -105,38 +111,53 @@ fun LibraryScreen(
                     book.author.contains(query, ignoreCase = true))
         }, sort)
     }
+    val summary = if (allBooks.isEmpty()) "Your shelf is empty" else librarySummary(allBooks)
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Alitheia's Read") },
+                title = {
+                    Column {
+                        Text("Alitheia's Read", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            summary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
+            FloatingActionButton(
+                onClick = onAdd,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
                 Icon(Icons.Filled.Add, contentDescription = "Add book")
             }
         }
     ) { padding ->
-        Column(Modifier.padding(padding)) {
-            if (allBooks.isNotEmpty()) {
-                Text(
-                    librarySummary(allBooks),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)
-                )
-            }
-            OutlinedTextField(
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            TextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text("Search your library") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
@@ -145,107 +166,147 @@ fun LibraryScreen(
                     }
                 },
                 singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.section)
             )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = statusFilter == null && !showFavorites && tagFilter == null,
-                    onClick = {
-                        statusFilter = null
-                        showFavorites = false
-                        tagFilter = null
-                    },
-                    label = { Text("All") }
-                )
-                statusChips().forEach { (status, label) ->
-                    FilterChip(
-                        selected = statusFilter == status,
-                        onClick = { statusFilter = status },
-                        label = { Text(label) }
-                    )
-                }
-                FilterChip(
-                    selected = showFavorites,
-                    onClick = { showFavorites = !showFavorites },
-                    label = { Text("Favorites") }
-                )
-                Box {
-                    TextButton(onClick = { sortMenu = true }) {
-                        Text("Sort: ${sort.label}")
-                    }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        LibrarySort.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(mode.label) },
-                                onClick = {
-                                    sort = mode
-                                    sortMenu = false
-                                },
-                                trailingIcon = {
-                                    if (mode == sort) Icon(Icons.Filled.Check, contentDescription = null)
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            if (allTags.isNotEmpty()) {
+            Column(Modifier.padding(top = Spacing.section)) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = 12.dp, end = 12.dp, top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = Spacing.screen),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    allTags.forEach { tag ->
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.small)
+                    ) {
                         FilterChip(
-                            selected = tagFilter == tag,
-                            onClick = { tagFilter = if (tagFilter == tag) null else tag },
-                            label = { Text(tag) }
+                            selected = statusFilter == null && !showFavorites && tagFilter == null,
+                            onClick = {
+                                statusFilter = null
+                                showFavorites = false
+                                tagFilter = null
+                            },
+                            label = { Text("All") }
                         )
+                        statusChips().forEach { (status, label) ->
+                            FilterChip(
+                                selected = statusFilter == status,
+                                onClick = { statusFilter = status },
+                                label = { Text(label) }
+                            )
+                        }
+                        FilterChip(
+                            selected = showFavorites,
+                            onClick = { showFavorites = !showFavorites },
+                            label = { Text("Favorites") }
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) {
+                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Sort")
+                        }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            LibrarySort.entries.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = { Text(mode.label) },
+                                    onClick = {
+                                        sort = mode
+                                        sortMenu = false
+                                    },
+                                    trailingIcon = {
+                                        if (mode == sort) Icon(Icons.Filled.Check, contentDescription = null)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (allTags.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.small),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.small)
+                    ) {
+                        allTags.forEach { tag ->
+                            FilterChip(
+                                selected = tagFilter == tag,
+                                onClick = { tagFilter = if (tagFilter == tag) null else tag },
+                                label = { Text(tag) }
+                            )
+                        }
                     }
                 }
             }
             if (continueReading.isNotEmpty()) {
                 ContinueReading(continueReading, onOpenBook)
             }
-            BookshelfGrid(books, onOpenBook, repository, Modifier.fillMaxSize())
+            if (allBooks.isEmpty()) {
+                EmptyShelf()
+            } else {
+                BookshelfGrid(books, onOpenBook, repository, Modifier.fillMaxSize())
+            }
         }
     }
 }
 
 @Composable
+private fun EmptyShelf() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(Spacing.screen),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("Your shelf is empty", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(Spacing.small))
+        Text(
+            "Add a book or search Open Library to get started.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun ContinueReading(books: List<Book>, onOpen: (Long) -> Unit) {
-    Column(Modifier.padding(top = 8.dp)) {
+    Column(Modifier.padding(top = Spacing.section)) {
         Text(
             "Continue reading",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.small)
         )
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(horizontal = Spacing.screen),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.small)
         ) {
             items(books, key = { it.id }) { book ->
                 Row(
                     Modifier
                         .width(232.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { onOpen(book.id) }
-                        .padding(8.dp),
+                        .padding(Spacing.card),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BookCover(book, onClick = { onOpen(book.id) }, modifier = Modifier.height(88.dp))
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(Spacing.small))
                     Column(Modifier.weight(1f)) {
                         Text(
                             book.title,
@@ -255,19 +316,22 @@ private fun ContinueReading(books: List<Book>, onOpen: (Long) -> Unit) {
                         )
                         Text(
                             book.author,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.small))
                         LinearProgressIndicator(
                             progress = { book.progress.coerceIn(0f, 1f) },
+                            color = MaterialTheme.colorScheme.secondary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             "${(book.progress.coerceIn(0f, 1f) * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -285,10 +349,10 @@ fun BookshelfGrid(
 ) {
     if (books.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                "No books found",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            EmptyState(
+                icon = Icons.Filled.Search,
+                title = "No books found",
+                detail = "Try a different search, filter or tag."
             )
         }
         return
@@ -327,7 +391,16 @@ fun BookshelfGrid(
             }
         }
 
-        LazyColumn(state = listState, contentPadding = PaddingValues(12.dp)) {
+        LazyColumn(
+            state = listState,
+            // Bottom padding keeps the last shelf clear of the floating add button.
+            contentPadding = PaddingValues(
+                start = Spacing.screen,
+                end = Spacing.screen,
+                top = Spacing.section,
+                bottom = 88.dp
+            )
+        ) {
             items(shelves) { shelf ->
                 ShelfRow(shelf, onOpen)
             }
@@ -359,9 +432,9 @@ private fun ShelfRow(shelf: List<Book>, onOpen: (Long) -> Unit) {
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFFC9A25B),
-                            Color(0xFF6B3A22),
-                            Color(0xFF3E2010)
+                            ShelfWoodHighlight,
+                            ShelfWoodMid,
+                            ShelfWoodShadow
                         )
                     ),
                     RoundedCornerShape(3.dp)
@@ -371,7 +444,7 @@ private fun ShelfRow(shelf: List<Book>, onOpen: (Long) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color.White.copy(alpha = 0.3f))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
             )
         }
         Spacer(Modifier.height(22.dp))

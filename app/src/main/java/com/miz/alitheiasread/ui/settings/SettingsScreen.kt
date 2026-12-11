@@ -10,15 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.BookRepository
+import com.miz.alitheiasread.ui.theme.AppCard
+import com.miz.alitheiasread.ui.theme.SectionHeader
+import com.miz.alitheiasread.ui.theme.Spacing
 import com.miz.alitheiasread.ui.theme.ThemeMode
 import com.miz.alitheiasread.ui.theme.ThemeStore
 import java.io.IOException
@@ -128,7 +132,7 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text("Settings", style = MaterialTheme.typography.headlineMedium) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -142,90 +146,105 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(Spacing.screen)
         ) {
-            Text("Appearance", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.width(4.dp))
-            listOf(
-                ThemeMode.SYSTEM to "Follow system",
-                ThemeMode.LIGHT to "Light",
-                ThemeMode.DARK to "Dark"
-            ).forEach { (m, label) ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { ThemeStore.set(m) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(selected = mode == m, onClick = { ThemeStore.set(m) })
-                    Text(label, style = MaterialTheme.typography.bodyLarge)
+            SectionHeader("Appearance")
+            Spacer(Modifier.height(Spacing.small))
+            AppCard {
+                listOf(
+                    ThemeMode.SYSTEM to "Follow system",
+                    ThemeMode.LIGHT to "Light",
+                    ThemeMode.DARK to "Dark"
+                ).forEach { (m, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { ThemeStore.set(m) }
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = Spacing.card, vertical = Spacing.item),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RadioButton(selected = mode == m, onClick = { ThemeStore.set(m) })
+                    }
                 }
             }
 
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-            Text("Reading", style = MaterialTheme.typography.titleMedium)
-            DataRow(
-                "Yearly goal: ${if (goal == 0) "off" else "$goal books"}",
-                enabled = true
-            ) { editingGoal = true }
+            SectionHeader("Reading", Modifier.padding(top = Spacing.section))
+            Spacer(Modifier.height(Spacing.small))
+            AppCard {
+                DataRow(
+                    "Yearly goal: ${if (goal == 0) "off" else "$goal books"}",
+                    enabled = true
+                ) { editingGoal = true }
+            }
 
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-            Text("Data", style = MaterialTheme.typography.titleMedium)
-            DataRow("Export CSV", enabled = !busy) {
-                exportCsv.launch("alitheias-read-books.csv")
-            }
-            DataRow("Import CSV", enabled = !busy) {
-                importCsv.launch(
-                    arrayOf(
-                        "text/csv",
-                        "text/comma-separated-values",
-                        "text/plain",
-                        "application/vnd.ms-excel"
+            SectionHeader("Data", Modifier.padding(top = Spacing.section))
+            Spacer(Modifier.height(Spacing.small))
+            AppCard {
+                DataRow("Export CSV", enabled = !busy) {
+                    exportCsv.launch("alitheias-read-books.csv")
+                }
+                DataRow("Import CSV", enabled = !busy) {
+                    importCsv.launch(
+                        arrayOf(
+                            "text/csv",
+                            "text/comma-separated-values",
+                            "text/plain",
+                            "application/vnd.ms-excel"
+                        )
                     )
-                )
+                }
+                DataRow("Back up (JSON)", enabled = !busy) {
+                    backupJson.launch("alitheias-read-backup.json")
+                }
+                DataRow("Restore from backup", enabled = !busy) {
+                    restoreJson.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                }
+                if (busy) {
+                    Text(
+                        "Working...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Spacing.small)
+                    )
+                } else {
+                    status?.let { text ->
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (text.startsWith("Failed")) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(top = Spacing.small)
+                        )
+                    }
+                }
             }
-            DataRow("Back up (JSON)", enabled = !busy) {
-                backupJson.launch("alitheias-read-backup.json")
-            }
-            DataRow("Restore from backup", enabled = !busy) {
-                restoreJson.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-            }
-            if (busy) {
+
+            SectionHeader("About", Modifier.padding(top = Spacing.section))
+            Spacer(Modifier.height(Spacing.small))
+            AppCard {
                 Text(
-                    "Working...",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Alitheia's Read\nVersion " + runCatching {
+                        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                    }.getOrNull().orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            } else {
-                status?.let { text ->
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (text.startsWith("Failed")) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
+                Text(
+                    "Backup & sync to Google Drive is coming in a future update.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.small)
+                )
             }
-
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-            Text("About", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Alitheia's Read\nVersion " + runCatching {
-                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
-                }.getOrNull().orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "Backup & sync to Google Drive is coming in a future update.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 
@@ -273,7 +292,7 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
                                     ReadingGoalStore.set(value)
                                     editingGoal = false
                                 }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = Spacing.small),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
@@ -297,19 +316,30 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
 
 @Composable
 private fun DataRow(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        style = MaterialTheme.typography.bodyLarge,
-        color = if (enabled) {
-            MaterialTheme.colorScheme.onSurface
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-        },
-        modifier = Modifier
+    Row(
+        Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 12.dp)
-    )
+            .heightIn(min = 56.dp)
+            .padding(horizontal = Spacing.card, vertical = Spacing.item),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 private fun readText(context: Context, uri: Uri): String {

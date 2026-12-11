@@ -2,6 +2,7 @@ package com.miz.alitheiasread.ui.theme
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -27,6 +28,6 @@ object ThemeStore {
 
     fun set(mode: ThemeMode) {
         _mode.value = mode
-        prefs?.edit()?.putString(KEY_THEME, mode.name)?.apply()
+        prefs?.edit { putString(KEY_THEME, mode.name) }
     }
 }

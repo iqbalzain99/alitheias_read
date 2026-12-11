@@ -61,9 +61,9 @@ fun TimerScreen(
     val scope = rememberCoroutineScope()
 
     var running by rememberSaveable { mutableStateOf(false) }
-    var accumulatedMs by rememberSaveable { mutableStateOf(0L) }
-    var runStartedAt by rememberSaveable { mutableStateOf(0L) }
-    var sessionStartedAt by rememberSaveable { mutableStateOf(0L) }
+    var accumulatedMs by rememberSaveable { mutableLongStateOf(0L) }
+    var runStartedAt by rememberSaveable { mutableLongStateOf(0L) }
+    var sessionStartedAt by rememberSaveable { mutableLongStateOf(0L) }
     var pagesText by rememberSaveable { mutableStateOf("") }
     var showSave by rememberSaveable { mutableStateOf(false) }
     var showLeave by rememberSaveable { mutableStateOf(false) }

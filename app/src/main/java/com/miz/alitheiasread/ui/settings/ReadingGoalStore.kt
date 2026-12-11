@@ -2,6 +2,7 @@ package com.miz.alitheiasread.ui.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -25,6 +26,6 @@ object ReadingGoalStore {
     fun set(goal: Int) {
         val value = goal.coerceIn(0, 999)
         _goal.value = value
-        prefs?.edit()?.putInt(KEY_GOAL, value)?.apply()
+        prefs?.edit { putInt(KEY_GOAL, value) }
     }
 }

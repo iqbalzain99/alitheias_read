@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
+import com.miz.alitheiasread.ui.theme.AccentRed
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,7 +113,7 @@ fun BookCover(
             Icon(
                 Icons.Filled.Favorite,
                 contentDescription = null,
-                tint = Color(0xFFE53935),
+                tint = AccentRed,
                 modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(14.dp)
             )
         }

@@ -1,9 +1,12 @@
 package com.miz.alitheiasread.ui.timeline
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -25,9 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.BookRepository
@@ -36,6 +38,9 @@ import com.miz.alitheiasread.data.computeStreak
 import com.miz.alitheiasread.data.epochDay
 import com.miz.alitheiasread.ui.components.formatDateTime
 import com.miz.alitheiasread.ui.components.formatDuration
+import com.miz.alitheiasread.ui.theme.AccentRed
+import com.miz.alitheiasread.ui.theme.SectionHeader
+import com.miz.alitheiasread.ui.theme.Spacing
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -50,30 +55,49 @@ fun TimelineScreen(repository: BookRepository) {
     val streak = remember(days) { computeStreak(days) }
     val longest = remember(days) { computeLongestStreak(days) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Timeline") }) }) { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text("Timeline", style = MaterialTheme.typography.headlineMedium)
+                }
+            )
+        }
+    ) { padding ->
         LazyColumn(
             Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(Spacing.screen),
+            verticalArrangement = Arrangement.spacedBy(Spacing.item)
         ) {
+            item { StreakCard(streak, longest, days) }
+            item { CalendarCard(days) }
             item {
-                StreakCard(streak, longest, days)
-            }
-            item {
-                CalendarCard(days)
-            }
-            item {
-                Text("Reading log", style = MaterialTheme.typography.titleMedium)
+                SectionHeader(
+                    "Reading log",
+                    modifier = Modifier.padding(top = Spacing.section)
+                )
             }
             if (sessions.isEmpty()) {
                 item {
-                    Text(
-                        "No reading sessions yet",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = Spacing.section),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Spacing.small)
+                    ) {
+                        Text(
+                            "No reading sessions yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            "Start a reading session to build your streak.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
             items(sessions, key = { it.id }) { session ->
@@ -85,30 +109,40 @@ fun TimelineScreen(repository: BookRepository) {
 
 @Composable
 private fun StreakCard(streak: Int, longest: Int, days: Set<Long>) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.padding(Spacing.card)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .size(12.dp)
-                        .background(Color(0xFFE53935), CircleShape)
+                        .size(8.dp)
+                        .background(AccentRed, CircleShape)
                 )
-                Spacer(Modifier.size(8.dp))
-                Text("Streak", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.size(Spacing.small))
+                Text(
+                    "Streak",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Text(
                 "$streak days",
                 style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 "Longest: $longest days",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.size(12.dp))
+            Spacer(Modifier.size(Spacing.card))
             val today = LocalDate.now()
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 (6 downTo 0).forEach { offset ->
                     val date = today.minusDays(offset.toLong())
                     val read = date.toEpochDay() in days
@@ -116,7 +150,7 @@ private fun StreakCard(streak: Int, longest: Int, days: Set<Long>) {
                         Modifier
                             .size(26.dp)
                             .background(
-                                if (read) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                if (read) AccentRed else MaterialTheme.colorScheme.surfaceVariant,
                                 CircleShape
                             )
                     )
@@ -128,16 +162,23 @@ private fun StreakCard(streak: Int, longest: Int, days: Set<Long>) {
 
 @Composable
 private fun CalendarCard(days: Set<Long>) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.padding(Spacing.card)) {
             val month = YearMonth.now()
+            val todayEpoch = LocalDate.now().toEpochDay()
             val locale = LocalConfiguration.current.locales[0]
             Text(
                 month.month.getDisplayName(java.time.format.TextStyle.FULL, locale) +
                     " ${month.year}",
                 style = MaterialTheme.typography.titleMedium
             )
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(Spacing.item))
             val leading = month.atDay(1).dayOfWeek.value - 1
             val total = month.lengthOfMonth()
             val cells = leading + total
@@ -145,39 +186,65 @@ private fun CalendarCard(days: Set<Long>) {
             Row(Modifier.fillMaxWidth()) {
                 weekdays.forEach { d ->
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text(d, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            d,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
             var i = 0
             while (i < cells) {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                     repeat(7) { col ->
                         val idx = i + col
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             if (idx >= leading && idx < leading + total) {
                                 val day = idx - leading + 1
-                                val read = month.atDay(day).toEpochDay() in days
+                                val epoch = month.atDay(day).toEpochDay()
+                                val read = epoch in days
+                                val isToday = epoch == todayEpoch
                                 Box(
                                     Modifier
                                         .size(28.dp)
-                                        .background(
-                                            if (read) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            CircleShape
+                                        .then(
+                                            if (read) {
+                                                Modifier.background(
+                                                    MaterialTheme.colorScheme.secondaryContainer,
+                                                    CircleShape
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .then(
+                                            if (isToday) {
+                                                Modifier.border(
+                                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                                    CircleShape
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         day.toString(),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (read) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        color = if (read) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
                                     )
                                 }
                             }
                         }
                     }
+                    i += 7
                 }
-                i += 7
             }
         }
     }
@@ -185,13 +252,27 @@ private fun CalendarCard(days: Set<Long>) {
 
 @Composable
 private fun SessionRow(session: com.miz.alitheiasread.data.ReadingSession, title: String) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            val minutes = (session.durationMs / 60_000L).toInt()
+            Text(
+                if (minutes > 0) minutes.toString() else "·",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+        Spacer(Modifier.size(Spacing.item))
+        Column {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(
                 "${formatDateTime(session.startedAtMs)} · ${formatDuration(session.durationMs)}" +
                     if (session.pagesRead > 0) " · ${session.pagesRead} pages" else "",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

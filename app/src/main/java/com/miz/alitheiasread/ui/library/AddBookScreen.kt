@@ -1,7 +1,6 @@
 package com.miz.alitheiasread.ui.library
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -13,10 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,13 +24,14 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -54,6 +54,7 @@ import com.miz.alitheiasread.data.BookFormat
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookSource
 import com.miz.alitheiasread.network.OpenLibraryDoc
+import com.miz.alitheiasread.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -96,7 +97,7 @@ fun AddBookScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Add a book") },
+                title = { Text("Add a book", style = MaterialTheme.typography.headlineMedium) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -110,29 +111,40 @@ fun AddBookScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(horizontal = Spacing.screen, vertical = Spacing.card)
         ) {
-            OutlinedButton(
+            Surface(
                 onClick = { importLauncher.launch(arrayOf("application/pdf", "text/plain", "*/*")) },
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Import file from device") }
+            ) {
+                Column(Modifier.padding(Spacing.card)) {
+                    Text(
+                        "Import file from device",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        "TXT, MD, HTML or PDF",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
-
-            OutlinedTextField(
+            FilledField(
                 value = query,
                 onValueChange = { query = it },
-                label = { Text("Search online") },
-                placeholder = { Text("Title, author, or ISBN") },
+                label = "Search online",
+                placeholder = "Title, author, or ISBN",
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.padding(top = Spacing.section)
             )
             Text(
                 "Tip: type an ISBN (10 or 13 digits) to find one exact edition.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = Spacing.gap)
             )
             Button(
                 onClick = {
@@ -152,12 +164,21 @@ fun AddBookScreen(
                     }
                 },
                 enabled = query.isNotBlank() && !searching,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = Spacing.card)
             ) { Text("Search") }
 
             if (searching) {
-                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
+                CircularProgressIndicator(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(Spacing.section)
+                )
             } else if (results.isNotEmpty()) {
+                Text(
+                    "Open Library results",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = Spacing.section)
+                )
                 results.forEach { doc ->
                     SearchResultRow(
                         doc = doc,
@@ -169,32 +190,44 @@ fun AddBookScreen(
             } else if (searchError != null) {
                 Text(
                     searchError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 12.dp)
+                    modifier = Modifier.padding(top = Spacing.card)
                 )
             } else if (searched && query.isNotBlank()) {
                 Text(
                     "No results. Try a different title, or add it manually below.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp)
+                    modifier = Modifier.padding(top = Spacing.card)
                 )
             }
 
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
-            Text("Or add manually", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-            OutlinedTextField(author, { author = it }, label = { Text("Author") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-            OutlinedTextField(
-                pages,
-                { pages = it },
-                label = { Text("Pages (optional)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            Text(
+                "Or add manually",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = Spacing.section)
             )
-            OutlinedButton(
+            FilledField(
+                value = title,
+                onValueChange = { title = it },
+                label = "Title",
+                modifier = Modifier.padding(top = Spacing.card)
+            )
+            FilledField(
+                value = author,
+                onValueChange = { author = it },
+                label = "Author",
+                modifier = Modifier.padding(top = Spacing.gap)
+            )
+            FilledField(
+                value = pages,
+                onValueChange = { pages = it },
+                label = "Pages (optional)",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.padding(top = Spacing.gap)
+            )
+            Button(
                 onClick = {
                     scope.launch {
                         onAdded(
@@ -211,66 +244,107 @@ fun AddBookScreen(
                     }
                 },
                 enabled = title.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-            ) { Text("Add manually") }
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Spacing.card)
+                    .heightIn(min = Spacing.touch)
+            ) { Text("Add") }
         }
     }
 }
 
+/** Filled tonal field: reads calmer than an outlined one on a scrolling form. */
+@Composable
+private fun FilledField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
+        leadingIcon = leadingIcon,
+        singleLine = true,
+        keyboardOptions = keyboardOptions,
+        shape = MaterialTheme.shapes.medium,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            focusedBorderColor = MaterialTheme.colorScheme.primary
+        ),
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
 @Composable
 private fun SearchResultRow(doc: OpenLibraryDoc, onAdd: () -> Unit) {
-    Row(
-        Modifier
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(top = Spacing.gap)
     ) {
-        if (doc.coverUrl != null) {
-            AsyncImage(
-                model = doc.coverUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(6.dp))
-            )
-        } else {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
-        }
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp)
+        Row(
+            Modifier.padding(Spacing.card),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                doc.title,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                doc.author,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            doc.editionLine?.let {
-                Text(
-                    it,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (doc.coverUrl != null) {
+                AsyncImage(
+                    model = doc.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                )
+            } else {
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                 )
             }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = Spacing.card)
+            ) {
+                Text(
+                    doc.title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    doc.author,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                doc.editionLine?.let {
+                    Text(
+                        it,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            FilledTonalButton(onClick = onAdd) { Text("+ Add") }
         }
-        Button(onClick = onAdd) { Text("Add") }
     }
 }
 

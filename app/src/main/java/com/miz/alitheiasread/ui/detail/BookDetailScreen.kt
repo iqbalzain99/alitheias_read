@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -17,23 +18,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,23 +54,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookStatus
 import com.miz.alitheiasread.data.Memo
-import com.miz.alitheiasread.data.ReadingSession
 import com.miz.alitheiasread.data.normalizeTags
 import com.miz.alitheiasread.data.parseTags
 import com.miz.alitheiasread.ui.components.RatingStars
 import com.miz.alitheiasread.ui.components.formatDate
 import com.miz.alitheiasread.ui.components.formatDateTime
 import com.miz.alitheiasread.ui.components.formatDuration
+import com.miz.alitheiasread.ui.theme.AccentRed
+import com.miz.alitheiasread.ui.theme.AppCard
+import com.miz.alitheiasread.ui.theme.EmptyState
+import com.miz.alitheiasread.ui.theme.SectionHeader
+import com.miz.alitheiasread.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -133,7 +140,14 @@ fun BookDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(b.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Text(
+                        b.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -173,236 +187,282 @@ fun BookDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(horizontal = Spacing.screen)
+                .padding(top = Spacing.screen, bottom = Spacing.section)
         ) {
-            if (b.coverUrl != null) {
-                AsyncImage(
-                    model = b.coverUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
+            if (readable) {
+                Button(
+                    onClick = onRead,
+                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(280.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                )
-            } else {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(200.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
+                        .heightIn(min = 52.dp)
                 ) {
+                    Text(if (b.progress > 0f) "Continue reading" else "Read")
+                }
+                Spacer(Modifier.height(Spacing.section))
+            }
+
+            AppCard {
+                if (b.coverUrl != null) {
+                    AsyncImage(
+                        model = b.coverUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            b.title.take(1).uppercase(),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(Spacing.item))
+                Text(b.title, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    b.author,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                refreshMessage?.let {
                     Text(
-                        b.title.take(1).uppercase(),
-                        style = MaterialTheme.typography.displayLarge,
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(Modifier.height(Spacing.small))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
+                ) {
+                    statusChips().forEach { (status, label) ->
+                        FilterChip(
+                            selected = b.status == status,
+                            onClick = {
+                                scope.launch {
+                                    val now = System.currentTimeMillis()
+                                    repository.update(
+                                        b.copy(
+                                            status = status,
+                                            startedAt = if (status == BookStatus.READING) b.startedAt ?: now else b.startedAt,
+                                            finishedAt = when (status) {
+                                                BookStatus.FINISHED -> b.finishedAt ?: now
+                                                BookStatus.DID_NOT_FINISH -> null
+                                                else -> b.finishedAt
+                                            }
+                                        )
+                                    )
+                                }
+                            },
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { scope.launch { repository.update(b.copy(favorite = !b.favorite)) } }
+                    ) {
+                        Icon(
+                            Icons.Filled.Favorite,
+                            contentDescription = "Favorite",
+                            tint = if (b.favorite) AccentRed else MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(Spacing.section))
+
+            AppCard {
+                SectionHeader("Progress")
+                if (!readable) {
+                    Text(
+                        "Progress: ${(b.progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Slider(
+                        value = b.progress,
+                        onValueChange = { p ->
+                            scope.launch { repository.update(b.copy(progress = p, position = (p * b.pageCount).toInt())) }
+                        }
+                    )
+                    Spacer(Modifier.height(Spacing.small))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Reading time: ${formatDuration(b.totalReadingTimeMs)}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.weight(1f))
+                    FilledTonalButton(onClick = onTimer) { Text("Log session") }
+                }
+
+                val readDates = listOfNotNull(
+                    b.startedAt?.let { "Started ${formatDate(it)}" },
+                    b.finishedAt?.let { "Finished ${formatDate(it)}" }
+                )
+                if (readDates.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.small))
+                    Text(
+                        readDates.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Text(b.title, style = MaterialTheme.typography.titleLarge)
-            Text(
-                b.author,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            refreshMessage?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            Spacer(Modifier.height(Spacing.section))
 
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                statusChips().forEach { (status, label) ->
-                    FilterChip(
-                        selected = b.status == status,
-                        onClick = {
-                            scope.launch {
-                                val now = System.currentTimeMillis()
-                                repository.update(
-                                    b.copy(
-                                        status = status,
-                                        startedAt = if (status == BookStatus.READING) b.startedAt ?: now else b.startedAt,
-                                        finishedAt = when (status) {
-                                            BookStatus.FINISHED -> b.finishedAt ?: now
-                                            BookStatus.DID_NOT_FINISH -> null
-                                            else -> b.finishedAt
-                                        }
-                                    )
-                                )
-                            }
-                        },
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            AppCard {
+                SectionHeader("Rating")
                 RatingStars(b.rating) { r ->
                     scope.launch { repository.update(b.copy(rating = r)) }
                 }
-                Spacer(Modifier.weight(1f))
-                IconButton(
-                    onClick = { scope.launch { repository.update(b.copy(favorite = !b.favorite)) } }
-                ) {
-                    Icon(
-                        Icons.Filled.Favorite,
-                        contentDescription = "Favorite",
-                        tint = if (b.favorite) Color(0xFFE53935) else MaterialTheme.colorScheme.outline
-                    )
-                }
+                Spacer(Modifier.height(Spacing.small))
+                DetailField(
+                    value = review,
+                    onValueChange = { review = it },
+                    label = "Review",
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = review,
-                onValueChange = { review = it },
-                label = { Text("Review") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(Modifier.height(Spacing.section))
 
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Notes") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
+            AppCard {
+                SectionHeader("Notes")
+                DetailField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = "Notes",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
-            Spacer(Modifier.height(12.dp))
-            Text("Tags", style = MaterialTheme.typography.titleSmall)
-            val currentTags = parseTags(tagsText)
-            if (currentTags.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.section))
+
+            AppCard {
+                SectionHeader("Tags")
+                val currentTags = parseTags(tagsText)
+                if (currentTags.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.small)
+                    ) {
+                        currentTags.forEach { tag ->
+                            InputChip(
+                                selected = false,
+                                onClick = {
+                                    val updated = (parseTags(tagsText) - tag).joinToString(",")
+                                    tagsText = updated
+                                    repository.saveTags(bookId, updated)
+                                },
+                                label = { Text(tag) },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Remove $tag",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(Spacing.small))
+                }
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
                 ) {
-                    currentTags.forEach { tag ->
-                        InputChip(
-                            selected = false,
-                            onClick = {
-                                val updated = (parseTags(tagsText) - tag).joinToString(",")
-                                tagsText = updated
-                                repository.saveTags(bookId, updated)
-                            },
-                            label = { Text(tag) },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "Remove $tag",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
-                    }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = tagInput,
-                    onValueChange = { tagInput = it },
-                    label = { Text("Add tag") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    onClick = {
-                        val updated = normalizeTags(
-                            (parseTags(tagsText) + tagInput).joinToString(",")
-                        )
-                        tagsText = updated
-                        tagInput = ""
-                        repository.saveTags(bookId, updated)
-                    },
-                    enabled = tagInput.isNotBlank()
-                ) { Text("Add") }
-            }
-
-            if (!readable) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Progress: ${(b.progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Slider(
-                    value = b.progress,
-                    onValueChange = { p ->
-                        scope.launch { repository.update(b.copy(progress = p, position = (p * b.pageCount).toInt())) }
-                    }
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Reading time: ${formatDuration(b.totalReadingTimeMs)}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = onTimer) { Text("Log session") }
-            }
-
-            val readDates = listOfNotNull(
-                b.startedAt?.let { "Started ${formatDate(it)}" },
-                b.finishedAt?.let { "Finished ${formatDate(it)}" }
-            )
-            if (readDates.isNotEmpty()) {
-                Text(
-                    readDates.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
-            if (readable) {
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onRead, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (b.progress > 0f) "Resume reading" else "Read")
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Text("Reading log", style = MaterialTheme.typography.titleMedium)
-            if (sessions.isEmpty()) {
-                Text(
-                    "No sessions yet",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                sessions.forEach { s ->
-                    Text(
-                        "${formatDateTime(s.startedAtMs)} · ${formatDuration(s.durationMs)}" +
-                            if (s.pagesRead > 0) " · ${s.pagesRead} pages" else "",
-                        style = MaterialTheme.typography.bodySmall
+                    DetailField(
+                        value = tagInput,
+                        onValueChange = { tagInput = it },
+                        label = "Add tag",
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
                     )
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    TextButton(
+                        onClick = {
+                            val updated = normalizeTags(
+                                (parseTags(tagsText) + tagInput).joinToString(",")
+                            )
+                            tagsText = updated
+                            tagInput = ""
+                            repository.saveTags(bookId, updated)
+                        },
+                        enabled = tagInput.isNotBlank()
+                    ) { Text("Add") }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Memos", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = { showMemoDialog = true }) { Text("Add") }
+            Spacer(Modifier.height(Spacing.section))
+
+            AppCard {
+                SectionHeader("Reading log")
+                if (sessions.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Filled.DateRange,
+                        title = "No sessions yet",
+                        detail = "Log a session from the timer and it shows up here."
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                        sessions.forEach { s ->
+                            Text(
+                                "${formatDateTime(s.startedAtMs)} · ${formatDuration(s.durationMs)}" +
+                                    if (s.pagesRead > 0) " · ${s.pagesRead} pages" else "",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
             }
-            memos.forEach { memo ->
-                MemoRow(memo, onDelete = { scope.launch { repository.deleteMemo(memo) } })
+
+            Spacer(Modifier.height(Spacing.section))
+
+            AppCard {
+                SectionHeader("Memos") {
+                    TextButton(onClick = { showMemoDialog = true }) { Text("Add") }
+                }
+                Spacer(Modifier.height(Spacing.small))
+                if (memos.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Filled.Edit,
+                        title = "No memos yet",
+                        detail = "Add a memo to keep a thought next to this book."
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                        memos.forEach { memo ->
+                            MemoRow(memo, onDelete = { scope.launch { repository.deleteMemo(memo) } })
+                        }
+                    }
+                }
             }
         }
     }
@@ -416,6 +476,13 @@ fun BookDetailScreen(
                     value = memoText,
                     onValueChange = { memoText = it },
                     minLines = 2,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             },
@@ -464,21 +531,51 @@ fun BookDetailScreen(
 }
 
 @Composable
+private fun DetailField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else 2,
+        shape = MaterialTheme.shapes.medium,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+    )
+}
+
+@Composable
 private fun MemoRow(memo: Memo, onDelete: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(memo.text, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                formatDateTime(memo.createdAtMs),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Filled.Delete, contentDescription = "Delete memo")
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(Spacing.card), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(memo.text, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    formatDateTime(memo.createdAtMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = "Delete memo")
+            }
         }
     }
-    HorizontalDivider(Modifier.padding(vertical = 4.dp))
 }
 
 private fun statusChips(): List<Pair<String, String>> = listOf(
