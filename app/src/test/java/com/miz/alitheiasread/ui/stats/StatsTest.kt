@@ -4,6 +4,7 @@ import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookFormat
 import com.miz.alitheiasread.data.BookSource
 import com.miz.alitheiasread.data.BookStatus
+import com.miz.alitheiasread.data.ReadingSession
 import com.miz.alitheiasread.ui.components.formatDuration
 import com.miz.alitheiasread.ui.components.truncateTitle
 import org.junit.Assert.assertEquals
@@ -27,6 +28,20 @@ class StatsTest {
         assertEquals(500, s.totalPages)
         assertEquals(180_000, s.totalTimeMs)
         assertEquals(4f, s.averageRating)
+    }
+
+    @Test
+    fun pagesReadCountsFinishedBooksWholeAndLoggedPagesForInProgressOnes() {
+        val books = listOf(
+            Book(id = 1, title = "A", author = "x", source = BookSource.MANUAL, format = BookFormat.NONE, status = BookStatus.FINISHED, pageCount = 300),
+            Book(id = 2, title = "B", author = "x", source = BookSource.MANUAL, format = BookFormat.NONE, status = BookStatus.READING, pageCount = 200)
+        )
+        val sessions = listOf(
+            ReadingSession(bookId = 1, startedAtMs = 0L, durationMs = 60_000L, pagesRead = 50),
+            ReadingSession(bookId = 2, startedAtMs = 0L, durationMs = 60_000L, pagesRead = 120)
+        )
+        // 300 for the finished book + 120 logged in the unfinished one; no double count.
+        assertEquals(420, computeStats(books, sessions).totalPages)
     }
 
     @Test

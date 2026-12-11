@@ -66,6 +66,7 @@ import com.miz.alitheiasread.data.formatAggregatePace
 import com.miz.alitheiasread.data.formatPace
 import com.miz.alitheiasread.data.normalizeTags
 import com.miz.alitheiasread.data.parseTags
+import com.miz.alitheiasread.data.projectedFinishDate
 import com.miz.alitheiasread.ui.components.RatingStars
 import com.miz.alitheiasread.ui.components.formatDate
 import com.miz.alitheiasread.ui.components.formatDateTime
@@ -77,6 +78,7 @@ import com.miz.alitheiasread.ui.theme.SectionHeader
 import com.miz.alitheiasread.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -318,6 +320,13 @@ fun BookDetailScreen(
                 formatAggregatePace(sessions)?.let { pace ->
                     Text(
                         "Average pace: $pace pages/min",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                projectedFinishDate(b, sessions, System.currentTimeMillis())?.let { date ->
+                    Text(
+                        "At your recent pace: done by ${formatDate(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

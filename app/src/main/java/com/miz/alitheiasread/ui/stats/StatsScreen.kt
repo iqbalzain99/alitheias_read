@@ -42,11 +42,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookStatus
+import com.miz.alitheiasread.data.ReadingSession
 import com.miz.alitheiasread.data.aggregatePagesPerMinute
 import com.miz.alitheiasread.data.averageSessionMs
 import com.miz.alitheiasread.data.computeLongestStreak
 import com.miz.alitheiasread.data.computeStreak
 import com.miz.alitheiasread.data.epochDay
+import com.miz.alitheiasread.data.readingWindows
 import com.miz.alitheiasread.ui.components.formatDuration
 import com.miz.alitheiasread.ui.settings.ReadingGoalStore
 import com.miz.alitheiasread.ui.theme.AppCard
@@ -73,14 +75,18 @@ data class BookStats(
 
 // ponytail: aggregates computed in-memory over the full list; move to SQL
 // SUM/COUNT in BookDao if a library grows large enough to matter.
-fun computeStats(books: List<Book>): BookStats {
+fun computeStats(books: List<Book>, sessions: List<ReadingSession> = emptyList()): BookStats {
     val finished = books.filter { it.status == BookStatus.FINISHED }
     val rated = books.filter { it.rating > 0 }
+    // Finished books count whole; in-progress ones count the pages actually logged,
+    // so "Pages read" never sits at 0 while the reading log shows real pages.
+    val unfinishedIds = books.filter { it.status != BookStatus.FINISHED }.map { it.id }.toSet()
     return BookStats(
         finishedCount = finished.size,
         readingCount = books.count { it.status == BookStatus.READING },
         wantCount = books.count { it.status == BookStatus.WANT },
-        totalPages = finished.sumOf { it.pageCount },
+        totalPages = finished.sumOf { it.pageCount } +
+            sessions.filter { it.bookId in unfinishedIds }.sumOf { it.pagesRead },
         totalTimeMs = books.sumOf { it.totalReadingTimeMs },
         averageRating = if (rated.isEmpty()) 0f else rated.map { it.rating }.average().toFloat(),
         perMonth = buildPerMonth(finished),
@@ -114,12 +120,13 @@ fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
     val books by repository.allBooks.collectAsStateWithLifecycle(emptyList())
     val sessions by repository.allSessions.collectAsStateWithLifecycle(emptyList())
     val goal by ReadingGoalStore.goal.collectAsStateWithLifecycle()
-    val stats = remember(books) { computeStats(books) }
+    val stats = remember(books, sessions) { computeStats(books, sessions) }
     val days = remember(sessions) { sessions.map { epochDay(it.startedAtMs) }.toSet() }
     val streak = remember(days) { computeStreak(days) }
     val longest = remember(days) { computeLongestStreak(days) }
     val pacePerMinute = remember(sessions) { aggregatePagesPerMinute(sessions) }
     val avgSessionMs = remember(sessions) { averageSessionMs(sessions) }
+    val windows = remember(sessions) { readingWindows(sessions) }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Stats") }) }) { padding ->
         if (books.isEmpty()) {
@@ -223,6 +230,45 @@ fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
                 if (stats.averageRating == 0f) "—" else "%.1f".format(stats.averageRating),
                 Modifier.fillMaxWidth()
             )
+
+            if (windows.isNotEmpty()) {
+                SectionHeader(
+                    "When you read",
+                    modifier = Modifier.padding(top = Spacing.section, bottom = Spacing.item)
+                )
+                AppCard {
+                    Text(
+                        "Most often in the ${windows.first().first.label.lowercase()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(Spacing.item))
+                    val peak = windows.maxOf { it.second }.coerceAtLeast(1)
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                        windows.forEach { (part, count) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    part.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.width(76.dp)
+                                )
+                                LinearProgressIndicator(
+                                    progress = { count.toFloat() / peak },
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    count.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = Spacing.small)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             SectionHeader(
                 "Library status",
