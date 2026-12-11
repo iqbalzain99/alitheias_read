@@ -2,6 +2,8 @@ package com.miz.alitheiasread.data
 
 import com.miz.alitheiasread.network.OpenLibraryDoc
 import com.miz.alitheiasread.network.OpenLibraryService
+import com.miz.alitheiasread.network.normalizeIsbn
+import com.miz.alitheiasread.network.searchQuery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,7 +58,22 @@ class BookRepository(
     suspend fun addMemo(memo: Memo) = memos.insert(memo)
     suspend fun deleteMemo(memo: Memo) = memos.delete(memo)
 
-    suspend fun search(query: String): List<OpenLibraryDoc> = api.search(query).docs
+    suspend fun search(query: String): List<OpenLibraryDoc> = api.search(searchQuery(query)).docs
+
+    /**
+     * Re-fetches cover/pages/ISBN and fills only blanks, so good local data is
+     * never downgraded. Returns false when Open Library has no match.
+     */
+    suspend fun updateMetadata(book: Book): Boolean {
+        val isbn = book.isbn?.let(::normalizeIsbn)
+        val query = if (isbn != null) "isbn:$isbn" else "${book.title} ${book.author}".trim()
+        val doc = runCatching { api.search(query).docs.firstOrNull() }.getOrNull() ?: return false
+        // Re-read before writing so a stale screen snapshot cannot clobber edits.
+        val current = dao.getById(book.id) ?: return false
+        val merged = current.withRemoteMetadata(doc)
+        if (merged != current) dao.update(merged)
+        return true
+    }
 
     fun toLibraryBook(doc: OpenLibraryDoc): Book {
         val readUrl = doc.fullTextUrl
@@ -72,3 +89,10 @@ class BookRepository(
         )
     }
 }
+
+/** Remote metadata may only fill blank fields; user-owned fields stay untouched. */
+fun Book.withRemoteMetadata(doc: OpenLibraryDoc): Book = copy(
+    coverUrl = doc.coverUrl ?: coverUrl,
+    pageCount = doc.pagesMedian?.takeIf { it > 0 } ?: pageCount,
+    isbn = doc.isbn.firstOrNull { it.isNotBlank() } ?: isbn
+)

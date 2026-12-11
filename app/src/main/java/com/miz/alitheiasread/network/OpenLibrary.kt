@@ -9,6 +9,25 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
 
+/**
+ * Strips spaces/dashes and returns a syntactically valid ISBN-10/13, or null.
+ * No checksum validation: Open Library is the authority on whether it exists.
+ */
+fun normalizeIsbn(input: String): String? {
+    val compact = input.filterNot { it == ' ' || it == '-' }
+    val valid = when (compact.length) {
+        10 -> compact.dropLast(1).all(Char::isDigit) &&
+            (compact.last().isDigit() || compact.last().uppercaseChar() == 'X')
+        13 -> compact.all(Char::isDigit)
+        else -> false
+    }
+    return if (valid) compact.uppercase() else null
+}
+
+/** ISBN input becomes an exact-edition search; anything else stays free text. */
+fun searchQuery(input: String): String =
+    normalizeIsbn(input)?.let { "isbn:$it" } ?: input
+
 @Serializable
 data class OpenLibraryResponse(
     val docs: List<OpenLibraryDoc> = emptyList()
@@ -34,6 +53,13 @@ data class OpenLibraryDoc(
         get() = if (hasFulltext) {
             ia.firstOrNull()?.let { "https://archive.org/download/$it/${it}_djvu.txt" }
         } else null
+
+    /** "ISBN · 412 pages" summary for result rows; null when both are missing. */
+    val editionLine: String?
+        get() = listOfNotNull(
+            isbn.firstOrNull { it.isNotBlank() },
+            pagesMedian?.takeIf { it > 0 }?.let { "$it pages" }
+        ).joinToString(" · ").ifBlank { null }
 }
 
 interface OpenLibraryService {

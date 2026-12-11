@@ -121,6 +121,12 @@ fun AddBookScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            Text(
+                "Tip: type an ISBN (10 or 13 digits) to find one exact edition.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
             Button(
                 onClick = {
                     scope.launch {
@@ -231,6 +237,15 @@ private fun SearchResultRow(doc: OpenLibraryDoc, onAdd: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            doc.editionLine?.let {
+                Text(
+                    it,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Button(onClick = onAdd) { Text("Add") }
     }

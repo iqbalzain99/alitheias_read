@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +90,8 @@ fun BookDetailScreen(
     var tagInput by remember { mutableStateOf("") }
     var showMemoDialog by remember { mutableStateOf(false) }
     var memoText by remember { mutableStateOf("") }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(note, bookId) {
         val b = book ?: return@LaunchedEffect
@@ -136,6 +139,27 @@ fun BookDetailScreen(
                     }
                 },
                 actions = {
+                    if (refreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.padding(12.dp).size(24.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        IconButton(
+                            onClick = {
+                                refreshing = true
+                                refreshMessage = null
+                                scope.launch {
+                                    val updated = runCatching { repository.updateMetadata(b) }
+                                        .getOrDefault(false)
+                                    refreshMessage = if (updated) "Details updated" else "No metadata found"
+                                    refreshing = false
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh details")
+                        }
+                    }
                     IconButton(onClick = { showDelete = true }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete")
                     }
@@ -184,6 +208,13 @@ fun BookDetailScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            refreshMessage?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
             Row(

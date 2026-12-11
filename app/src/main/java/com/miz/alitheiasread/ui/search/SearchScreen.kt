@@ -113,6 +113,13 @@ fun SearchScreen(repository: BookRepository) {
                     .align(Alignment.CenterHorizontally)
                     .padding(16.dp)
             )
+        } else if (results.isEmpty() && vm.query.isNotBlank()) {
+            Text(
+                "No results. Try another title, author, or ISBN.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(results, key = { it.key }) { doc ->
@@ -174,6 +181,15 @@ private fun SearchResultRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            doc.editionLine?.let {
+                Text(
+                    it,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Button(onClick = onAdd, enabled = !added) {
             Text(if (added) "Added" else "Add")
