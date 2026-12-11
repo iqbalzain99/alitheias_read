@@ -60,6 +60,21 @@ class BookRepository(
     }
 
     suspend fun addSession(session: ReadingSession) = sessions.insertWithReadingTime(session)
+
+    /**
+     * Timer path: a logged session is how a reader reports progress, so advance
+     * the book by the pages read instead of making them drag the slider too.
+     */
+    suspend fun logSession(session: ReadingSession) {
+        db.withTransaction {
+            sessions.insertWithReadingTime(session)
+            val book = dao.getById(session.bookId) ?: return@withTransaction
+            val progress = advancedProgress(book.progress, session.pagesRead, book.pageCount)
+            if (progress != book.progress) {
+                dao.updateProgress(book.id, (progress * book.pageCount).toInt(), progress)
+            }
+        }
+    }
     suspend fun addMemo(memo: Memo) = memos.insert(memo)
     suspend fun deleteMemo(memo: Memo) = memos.delete(memo)
 
@@ -96,6 +111,11 @@ class BookRepository(
         )
     }
 }
+
+/** Progress after logging [pagesRead] of a [pageCount]-page book, clamped to 0..1. */
+internal fun advancedProgress(current: Float, pagesRead: Int, pageCount: Int): Float =
+    if (pageCount <= 0 || pagesRead <= 0) current
+    else (current + pagesRead.toFloat() / pageCount).coerceIn(0f, 1f)
 
 /** Remote metadata refreshes cover/pages/ISBN; user-owned fields are never touched. */
 fun Book.withRemoteMetadata(doc: OpenLibraryDoc): Book = copy(

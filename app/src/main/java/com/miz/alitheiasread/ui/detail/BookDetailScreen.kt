@@ -238,6 +238,17 @@ fun BookDetailScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val details = listOfNotNull(
+                    b.pageCount.takeIf { it > 0 }?.let { "$it pages" },
+                    b.isbn?.takeIf { it.isNotBlank() }
+                )
+                if (details.isNotEmpty()) {
+                    Text(
+                        details.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 refreshMessage?.let {
                     Text(
                         it,
@@ -298,11 +309,11 @@ fun BookDetailScreen(
 
             AppCard {
                 SectionHeader("Progress")
+                Text(
+                    progressLabel(b.progress, b.pageCount),
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 if (!readable) {
-                    Text(
-                        "Progress: ${(b.progress * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
                     Slider(
                         value = b.progress,
                         onValueChange = { p ->
@@ -584,3 +595,10 @@ private fun statusChips(): List<Pair<String, String>> = listOf(
     BookStatus.FINISHED to "Finished",
     BookStatus.DID_NOT_FINISH to "DNF"
 )
+
+private fun progressLabel(progress: Float, pageCount: Int): String {
+    val pct = (progress * 100).toInt()
+    if (pageCount <= 0) return "Progress: $pct%"
+    val page = (progress * pageCount).toInt().coerceIn(0, pageCount)
+    return "Progress: $pct% · page $page of $pageCount"
+}

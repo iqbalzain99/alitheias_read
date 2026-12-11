@@ -184,7 +184,7 @@ fun TimerScreen(
                         saveFailed = false
                         scope.launch {
                             try {
-                                repository.addSession(
+                                repository.logSession(
                                     ReadingSession(
                                         bookId = bookId,
                                         startedAtMs = sessionStartedAt,
