@@ -140,7 +140,7 @@ fun TimerScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.weight(1f))
-            ReadingCat()
+            ReadingCat(reading = running)
             Text(formatHms(elapsed), style = MaterialTheme.typography.displayLarge)
             Text(
                 if (running) "Reading..." else if (elapsed > 0) "Paused" else "Ready",
@@ -268,14 +268,22 @@ private fun formatHms(ms: Long): String {
     return String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
 }
 
-/** Decorative: "Reading Cat" by JuanMakes (LottieFiles), Lottie Simple License. */
+/**
+ * Decorative: "Reading Cat" by JuanMakes (LottieFiles), Lottie Simple License.
+ * The idle pose is the same cat with the book and arm layers dropped from the source
+ * composition, so it only breathes and swishes its tail away from a session.
+ */
 @Composable
-private fun ReadingCat(modifier: Modifier = Modifier) {
-    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.reading_cat))
+private fun ReadingCat(reading: Boolean, modifier: Modifier = Modifier) {
+    val composition by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(if (reading) R.raw.reading_cat else R.raw.idle_cat)
+    )
     LottieAnimation(
         composition = composition,
         modifier = modifier.size(132.dp),
         isPlaying = ValueAnimator.areAnimatorsEnabled(),
+        // One page turn per 1.4 s when reading; a slower, calmer loop when idle.
+        speed = if (reading) 1f else 0.5f,
         iterations = LottieConstants.IterateForever,
     )
 }
