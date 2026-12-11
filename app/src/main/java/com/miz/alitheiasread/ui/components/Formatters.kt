@@ -17,6 +17,10 @@ fun formatDateTime(ms: Long): String =
     DateTimeFormatter.ofPattern("MMM d, HH:mm")
         .format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
+fun formatDate(ms: Long): String =
+    DateTimeFormatter.ofPattern("MMM d, yyyy")
+        .format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+
 fun truncateTitle(title: String, min: Int = 15): String {
     val t = title.trim()
     return if (t.length > min) t.take(min) + "..." else t.padEnd(min)

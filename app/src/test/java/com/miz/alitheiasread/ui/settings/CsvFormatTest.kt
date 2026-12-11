@@ -71,8 +71,8 @@ class CsvFormatTest {
         val text = "Title,Number of Pages,My Rating,Date Added,Date Read\r\n" +
             "X,abc,nope,not-a-date,also-bad\r\n" +
             "Y,10,9,,\r\n"
-        val result = parseCsv(text, emptyList())
         val before = System.currentTimeMillis()
+        val result = parseCsv(text, emptyList())
         assertEquals(0, result.books[0].pageCount)
         assertEquals(0, result.books[0].rating)
         // No usable Date Added: fall back to "now" so imports sort to the top of the shelf.

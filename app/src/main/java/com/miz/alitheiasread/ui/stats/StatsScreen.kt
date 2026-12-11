@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -42,7 +43,9 @@ import com.miz.alitheiasread.data.computeLongestStreak
 import com.miz.alitheiasread.data.computeStreak
 import com.miz.alitheiasread.data.epochDay
 import com.miz.alitheiasread.ui.components.formatDuration
+import com.miz.alitheiasread.ui.settings.ReadingGoalStore
 import java.time.Instant
+import java.time.Year
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -87,11 +90,22 @@ fun buildPerMonth(finished: List<Book>, now: YearMonth = YearMonth.now()): List<
     }
 }
 
+fun finishedInYear(books: List<Book>, year: Int = Year.now().value): Int =
+    books.count { book ->
+        book.status == BookStatus.FINISHED && book.finishedAt?.let {
+            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).year == year
+        } == true
+    }
+
+fun goalCaption(done: Int, goal: Int): String =
+    if (done >= goal) "Goal reached" else "${goal - done} to go"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
     val books by repository.allBooks.collectAsStateWithLifecycle(emptyList())
     val sessions by repository.allSessions.collectAsStateWithLifecycle(emptyList())
+    val goal by ReadingGoalStore.goal.collectAsStateWithLifecycle()
     val stats = remember(books) { computeStats(books) }
     val days = remember(sessions) { sessions.map { epochDay(it.startedAtMs) }.toSet() }
     val streak = remember(days) { computeStreak(days) }
@@ -120,6 +134,23 @@ fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
                 onClick = onOpenWrap,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Yearly Wrap") }
+            if (goal > 0) {
+                val year = Year.now().value
+                val done = remember(books, year) { finishedInYear(books, year) }
+                Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("$year reading goal", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "$done of $goal books · ${goalCaption(done, goal)}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        LinearProgressIndicator(
+                            progress = { (done.toFloat() / goal).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(top = 12.dp)

@@ -8,6 +8,7 @@ import com.miz.alitheiasread.ui.components.formatDuration
 import com.miz.alitheiasread.ui.components.truncateTitle
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -39,6 +40,27 @@ class StatsTest {
         assertEquals(12, months.size)
         assertEquals(1, months[10].second)
         assertEquals(0, months[11].second)
+    }
+
+    @Test
+    fun finishedInYear_ignoresOtherYearsAndUnfinished() {
+        val zone = ZoneId.systemDefault()
+        val thisYear = LocalDate.of(2026, 5, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val lastYear = LocalDate.of(2025, 5, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val books = listOf(
+            Book(id = 1, title = "A", author = "x", source = BookSource.MANUAL, format = BookFormat.NONE, status = BookStatus.FINISHED, finishedAt = thisYear),
+            Book(id = 2, title = "B", author = "x", source = BookSource.MANUAL, format = BookFormat.NONE, status = BookStatus.FINISHED, finishedAt = lastYear),
+            Book(id = 3, title = "C", author = "x", source = BookSource.MANUAL, format = BookFormat.NONE, status = BookStatus.READING, finishedAt = thisYear),
+            Book(id = 4, title = "D", author = "x", source = BookSource.MANUAL, format = BookFormat.NONE, status = BookStatus.FINISHED)
+        )
+        assertEquals(1, finishedInYear(books, 2026))
+    }
+
+    @Test
+    fun goalCaption_countsRemainingOrReportsReached() {
+        assertEquals("3 to go", goalCaption(9, 12))
+        assertEquals("Goal reached", goalCaption(12, 12))
+        assertEquals("Goal reached", goalCaption(13, 12))
     }
 
     @Test

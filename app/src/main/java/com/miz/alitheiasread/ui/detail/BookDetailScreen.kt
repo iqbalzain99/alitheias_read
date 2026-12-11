@@ -63,6 +63,7 @@ import com.miz.alitheiasread.data.ReadingSession
 import com.miz.alitheiasread.data.normalizeTags
 import com.miz.alitheiasread.data.parseTags
 import com.miz.alitheiasread.ui.components.RatingStars
+import com.miz.alitheiasread.ui.components.formatDate
 import com.miz.alitheiasread.ui.components.formatDateTime
 import com.miz.alitheiasread.ui.components.formatDuration
 import kotlinx.coroutines.delay
@@ -353,6 +354,19 @@ fun BookDetailScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 OutlinedButton(onClick = onTimer) { Text("Log session") }
+            }
+
+            val readDates = listOfNotNull(
+                b.startedAt?.let { "Started ${formatDate(it)}" },
+                b.finishedAt?.let { "Finished ${formatDate(it)}" }
+            )
+            if (readDates.isNotEmpty()) {
+                Text(
+                    readDates.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
 
             if (readable) {

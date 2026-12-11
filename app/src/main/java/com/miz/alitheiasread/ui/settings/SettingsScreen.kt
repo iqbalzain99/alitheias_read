@@ -55,11 +55,13 @@ private const val MaxImportBytes = 20 * 1024 * 1024
 @Composable
 fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
     val mode by ThemeStore.mode.collectAsStateWithLifecycle()
+    val goal by ReadingGoalStore.goal.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    var editingGoal by remember { mutableStateOf(false) }
 
     fun runOp(block: suspend () -> String) {
         if (busy) return
@@ -162,6 +164,13 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            Text("Reading", style = MaterialTheme.typography.titleMedium)
+            DataRow(
+                "Yearly goal: ${if (goal == 0) "off" else "$goal books"}",
+                enabled = true
+            ) { editingGoal = true }
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text("Data", style = MaterialTheme.typography.titleMedium)
             DataRow("Export CSV", enabled = !busy) {
                 exportCsv.launch("alitheias-read-books.csv")
@@ -205,7 +214,9 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text("About", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Alitheia's Read\nVersion 1.1",
+                "Alitheia's Read\nVersion " + runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                }.getOrNull().orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -239,6 +250,46 @@ fun SettingsScreen(repository: BookRepository, onBack: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { pendingRestore = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (editingGoal) {
+        AlertDialog(
+            onDismissRequest = { editingGoal = false },
+            title = { Text("Yearly reading goal") },
+            text = {
+                Column {
+                    listOf(
+                        0 to "Off",
+                        12 to "One a month",
+                        24 to "Two a month",
+                        52 to "One a week"
+                    ).forEach { (value, label) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    ReadingGoalStore.set(value)
+                                    editingGoal = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = goal == value,
+                                onClick = {
+                                    ReadingGoalStore.set(value)
+                                    editingGoal = false
+                                }
+                            )
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { editingGoal = false }) { Text("Done") }
             }
         )
     }

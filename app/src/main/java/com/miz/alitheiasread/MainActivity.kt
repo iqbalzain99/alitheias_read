@@ -38,6 +38,7 @@ import com.miz.alitheiasread.ui.library.AddBookScreen
 import com.miz.alitheiasread.ui.library.LibraryScreen
 import com.miz.alitheiasread.ui.reader.ReaderScreen
 import com.miz.alitheiasread.ui.search.SearchScreen
+import com.miz.alitheiasread.ui.settings.ReadingGoalStore
 import com.miz.alitheiasread.ui.settings.SettingsScreen
 import com.miz.alitheiasread.ui.stats.StatsScreen
 import com.miz.alitheiasread.ui.theme.AlitheiasReadTheme
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeStore.init(this)
+        ReadingGoalStore.init(this)
         enableEdgeToEdge()
         setContent {
             val mode by ThemeStore.mode.collectAsStateWithLifecycle()
@@ -98,12 +100,11 @@ fun AlitheiasReadApp(repository: BookRepository) {
                     label = { Text(tab.label) },
                     selected = tab == currentTab,
                     onClick = {
+                        // No saveState/restoreState: a saved Library stack resurrected the
+                        // Settings screen when the Library tab was tapped again.
                         navController.navigate(tab.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
+                            popUpTo(navController.graph.findStartDestination().id)
                             launchSingleTop = true
-                            restoreState = true
                         }
                     }
                 )
