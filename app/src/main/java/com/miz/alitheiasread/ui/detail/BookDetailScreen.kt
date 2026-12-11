@@ -62,6 +62,8 @@ import coil.compose.AsyncImage
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookStatus
 import com.miz.alitheiasread.data.Memo
+import com.miz.alitheiasread.data.formatAggregatePace
+import com.miz.alitheiasread.data.formatPace
 import com.miz.alitheiasread.data.normalizeTags
 import com.miz.alitheiasread.data.parseTags
 import com.miz.alitheiasread.ui.components.RatingStars
@@ -313,6 +315,13 @@ fun BookDetailScreen(
                     progressLabel(b.progress, b.pageCount),
                     style = MaterialTheme.typography.bodyMedium
                 )
+                formatAggregatePace(sessions)?.let { pace ->
+                    Text(
+                        "Average pace: $pace pages/min",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (!readable) {
                     Slider(
                         value = b.progress,
@@ -444,11 +453,24 @@ fun BookDetailScreen(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                         sessions.forEach { s ->
-                            Text(
-                                "${formatDateTime(s.startedAtMs)} · ${formatDuration(s.durationMs)}" +
-                                    if (s.pagesRead > 0) " · ${s.pagesRead} pages" else "",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            val meta = buildList {
+                                if (s.pagesRead > 0) add("${s.pagesRead} pages")
+                                if (s.durationMs > 0L) add(formatDuration(s.durationMs))
+                                formatPace(s.pagesRead, s.durationMs)?.let { add("$it pages/min") }
+                            }
+                            Column {
+                                Text(
+                                    formatDateTime(s.startedAtMs),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (meta.isNotEmpty()) {
+                                    Text(
+                                        meta.joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -42,6 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookStatus
+import com.miz.alitheiasread.data.aggregatePagesPerMinute
+import com.miz.alitheiasread.data.averageSessionMs
 import com.miz.alitheiasread.data.computeLongestStreak
 import com.miz.alitheiasread.data.computeStreak
 import com.miz.alitheiasread.data.epochDay
@@ -116,6 +118,8 @@ fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
     val days = remember(sessions) { sessions.map { epochDay(it.startedAtMs) }.toSet() }
     val streak = remember(days) { computeStreak(days) }
     val longest = remember(days) { computeLongestStreak(days) }
+    val pacePerMinute = remember(sessions) { aggregatePagesPerMinute(sessions) }
+    val avgSessionMs = remember(sessions) { averageSessionMs(sessions) }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Stats") }) }) { padding ->
         if (books.isEmpty()) {
@@ -194,6 +198,19 @@ fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.item)) {
                 StatCard("Pages read", stats.totalPages.toString(), Modifier.weight(1f))
                 StatCard("Time reading", formatDuration(stats.totalTimeMs), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(Spacing.item))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.item)) {
+                StatCard(
+                    "Pages per hour",
+                    pacePerMinute?.let { String.format(Locale.US, "%.1f", it * 60) } ?: "—",
+                    Modifier.weight(1f)
+                )
+                StatCard(
+                    "Average session",
+                    avgSessionMs?.let { formatDuration(it) } ?: "—",
+                    Modifier.weight(1f)
+                )
             }
             Spacer(Modifier.height(Spacing.item))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.item)) {

@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.ReadingSession
+import com.miz.alitheiasread.data.advancedProgress
+import com.miz.alitheiasread.data.formatPace
 import com.miz.alitheiasread.ui.components.formatDuration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -167,6 +169,24 @@ fun TimerScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    val enteredPages = pagesText.toIntOrNull() ?: 0
+                    formatPace(enteredPages, accumulatedMs)?.let { pace ->
+                        Text(
+                            "≈ $pace pages/min",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    book?.let { b ->
+                        if (enteredPages > 0 && b.pageCount > 0) {
+                            val reached = (advancedProgress(b.progress, enteredPages, b.pageCount) * 100).toInt()
+                            Text(
+                                "will reach $reached%",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     if (saveFailed) {
                         Text(
                             "Couldn't save the session. Try again.",
