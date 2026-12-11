@@ -1,5 +1,6 @@
 package com.miz.alitheiasread.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -19,6 +20,7 @@ object BookStatus {
     const val WANT = "WANT"
     const val READING = "READING"
     const val FINISHED = "FINISHED"
+    const val DID_NOT_FINISH = "DID_NOT_FINISH"
 }
 
 @Entity(tableName = "books")
@@ -43,5 +45,6 @@ data class Book(
     val finishedAt: Long? = null,
     val totalReadingTimeMs: Long = 0,
     val pageCount: Int = 0,
-    val isbn: String? = null
+    val isbn: String? = null,
+    @ColumnInfo(defaultValue = "''") val tags: String = ""
 )

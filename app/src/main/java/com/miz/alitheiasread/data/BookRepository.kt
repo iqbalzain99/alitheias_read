@@ -43,6 +43,10 @@ class BookRepository(
         persist { dao.updateProgress(bookId, position, progress) }
     }
 
+    fun saveTags(bookId: Long, tags: String) {
+        persist { dao.updateTags(bookId, tags) }
+    }
+
     // Best effort: a closed DB during teardown must not crash the app.
     private fun persist(block: suspend () -> Unit) {
         writeScope.launch { runCatching { block() } }

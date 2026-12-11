@@ -38,6 +38,9 @@ interface BookDao {
     @Query("UPDATE books SET position = :position, progress = :progress WHERE id = :id")
     suspend fun updateProgress(id: Long, position: Int, progress: Float)
 
+    @Query("UPDATE books SET tags = :tags WHERE id = :id")
+    suspend fun updateTags(id: Long, tags: String)
+
     @Delete
     suspend fun delete(book: Book)
 

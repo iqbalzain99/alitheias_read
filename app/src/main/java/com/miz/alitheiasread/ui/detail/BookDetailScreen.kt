@@ -1,6 +1,7 @@
 package com.miz.alitheiasread.ui.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.AlertDialog
@@ -23,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +59,8 @@ import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookStatus
 import com.miz.alitheiasread.data.Memo
 import com.miz.alitheiasread.data.ReadingSession
+import com.miz.alitheiasread.data.normalizeTags
+import com.miz.alitheiasread.data.parseTags
 import com.miz.alitheiasread.ui.components.RatingStars
 import com.miz.alitheiasread.ui.components.formatDateTime
 import com.miz.alitheiasread.ui.components.formatDuration
@@ -78,6 +85,8 @@ fun BookDetailScreen(
     // Keyed on the loaded book so the null first frame cannot wipe stored text.
     var note by remember(book?.id) { mutableStateOf(book?.note ?: "") }
     var review by remember(book?.id) { mutableStateOf(book?.review ?: "") }
+    var tagsText by remember(book?.id) { mutableStateOf(book?.tags ?: "") }
+    var tagInput by remember { mutableStateOf("") }
     var showMemoDialog by remember { mutableStateOf(false) }
     var memoText by remember { mutableStateOf("") }
 
@@ -93,13 +102,17 @@ fun BookDetailScreen(
         delay(500)
         repository.saveReview(bookId, review)
     }
+    // onDispose is remembered from the first frame, so it must not capture the
+    // keyed delegates (they are still "" until the book arrives): read the latest
+    // text through stable holders instead.
+    val currentNote by rememberUpdatedState(note)
+    val currentReview by rememberUpdatedState(review)
     // Debounce must not eat the last keystrokes when the screen goes away.
     DisposableEffect(bookId) {
         onDispose {
-            if (book != null) {
-                repository.saveNote(bookId, note)
-                repository.saveReview(bookId, review)
-            }
+            val b = book ?: return@onDispose
+            if (currentNote != b.note) repository.saveNote(bookId, currentNote)
+            if (currentReview != b.review) repository.saveReview(bookId, currentReview)
         }
     }
 
@@ -173,7 +186,10 @@ fun BookDetailScreen(
             )
 
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 statusChips().forEach { (status, label) ->
                     FilterChip(
                         selected = b.status == status,
@@ -184,7 +200,11 @@ fun BookDetailScreen(
                                     b.copy(
                                         status = status,
                                         startedAt = if (status == BookStatus.READING) b.startedAt ?: now else b.startedAt,
-                                        finishedAt = if (status == BookStatus.FINISHED) b.finishedAt ?: now else b.finishedAt
+                                        finishedAt = when (status) {
+                                            BookStatus.FINISHED -> b.finishedAt ?: now
+                                            BookStatus.DID_NOT_FINISH -> null
+                                            else -> b.finishedAt
+                                        }
                                     )
                                 )
                             }
@@ -228,6 +248,57 @@ fun BookDetailScreen(
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            Spacer(Modifier.height(12.dp))
+            Text("Tags", style = MaterialTheme.typography.titleSmall)
+            val currentTags = parseTags(tagsText)
+            if (currentTags.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    currentTags.forEach { tag ->
+                        InputChip(
+                            selected = false,
+                            onClick = {
+                                val updated = (parseTags(tagsText) - tag).joinToString(",")
+                                tagsText = updated
+                                repository.saveTags(bookId, updated)
+                            },
+                            label = { Text(tag) },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Remove $tag",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = tagInput,
+                    onValueChange = { tagInput = it },
+                    label = { Text("Add tag") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = {
+                        val updated = normalizeTags(
+                            (parseTags(tagsText) + tagInput).joinToString(",")
+                        )
+                        tagsText = updated
+                        tagInput = ""
+                        repository.saveTags(bookId, updated)
+                    },
+                    enabled = tagInput.isNotBlank()
+                ) { Text("Add") }
+            }
 
             if (!readable) {
                 Spacer(Modifier.height(12.dp))
@@ -366,5 +437,6 @@ private fun MemoRow(memo: Memo, onDelete: () -> Unit) {
 private fun statusChips(): List<Pair<String, String>> = listOf(
     BookStatus.WANT to "Want to read",
     BookStatus.READING to "Reading",
-    BookStatus.FINISHED to "Finished"
+    BookStatus.FINISHED to "Finished",
+    BookStatus.DID_NOT_FINISH to "DNF"
 )

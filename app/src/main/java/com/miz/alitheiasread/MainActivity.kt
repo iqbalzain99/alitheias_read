@@ -42,7 +42,7 @@ import com.miz.alitheiasread.ui.theme.ThemeMode
 import com.miz.alitheiasread.ui.theme.ThemeStore
 import com.miz.alitheiasread.ui.timer.TimerScreen
 import com.miz.alitheiasread.ui.timeline.TimelineScreen
-
+import com.miz.alitheiasread.ui.wrap.YearlyWrapScreen
 class AppContainer(context: Context) {
     private val db = AppDatabase.get(context)
 
@@ -125,7 +125,16 @@ fun AlitheiasReadApp(repository: BookRepository) {
                 SearchScreen(repository)
             }
             composable(AppTab.STATS.route) {
-                StatsScreen(repository)
+                StatsScreen(
+                    repository = repository,
+                    onOpenWrap = { navController.navigate("wrap") }
+                )
+            }
+            composable("wrap") {
+                YearlyWrapScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable("detail/{bookId}") { entry ->
                 val bookId = entry.arguments?.getString("bookId")?.toLongOrNull() ?: return@composable
@@ -146,7 +155,7 @@ fun AlitheiasReadApp(repository: BookRepository) {
                 )
             }
             composable("settings") {
-                SettingsScreen(onBack = { navController.popBackStack() })
+                SettingsScreen(repository = repository, onBack = { navController.popBackStack() })
             }
             composable("add") {
                 AddBookScreen(

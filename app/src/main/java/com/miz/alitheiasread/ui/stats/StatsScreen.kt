@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -88,7 +89,7 @@ fun buildPerMonth(finished: List<Book>, now: YearMonth = YearMonth.now()): List<
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(repository: BookRepository) {
+fun StatsScreen(repository: BookRepository, onOpenWrap: () -> Unit) {
     val books by repository.allBooks.collectAsStateWithLifecycle(emptyList())
     val sessions by repository.allSessions.collectAsStateWithLifecycle(emptyList())
     val stats = remember(books) { computeStats(books) }
@@ -115,7 +116,14 @@ fun StatsScreen(repository: BookRepository) {
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = onOpenWrap,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Yearly Wrap") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 12.dp)
+            ) {
                 StatCard("Books read", stats.finishedCount.toString(), Modifier.weight(1f))
                 StatCard("Currently reading", stats.readingCount.toString(), Modifier.weight(1f))
             }

@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.Book
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.BookStatus
+import com.miz.alitheiasread.data.parseTags
 import com.miz.alitheiasread.ui.components.BookCover
 import com.miz.alitheiasread.ui.components.coverHeightDp
 import com.miz.alitheiasread.ui.components.coverWidthDp
@@ -71,10 +72,15 @@ fun LibraryScreen(
     var query by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf<String?>(null) }
     var showFavorites by remember { mutableStateOf(false) }
-    val books = remember(allBooks, query, statusFilter, showFavorites) {
+    var tagFilter by remember { mutableStateOf<String?>(null) }
+    val allTags = remember(allBooks) {
+        allBooks.flatMap { parseTags(it.tags) }.distinct().sorted()
+    }
+    val books = remember(allBooks, query, statusFilter, showFavorites, tagFilter) {
         allBooks.filter { book ->
             (statusFilter == null || book.status == statusFilter) &&
                 (!showFavorites || book.favorite) &&
+                (tagFilter == null || tagFilter in parseTags(book.tags)) &&
                 (query.isBlank() ||
                     book.title.contains(query, ignoreCase = true) ||
                     book.author.contains(query, ignoreCase = true))
@@ -124,8 +130,12 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
-                    selected = statusFilter == null && !showFavorites,
-                    onClick = { statusFilter = null; showFavorites = false },
+                    selected = statusFilter == null && !showFavorites && tagFilter == null,
+                    onClick = {
+                        statusFilter = null
+                        showFavorites = false
+                        tagFilter = null
+                    },
                     label = { Text("All") }
                 )
                 statusChips().forEach { (status, label) ->
@@ -140,6 +150,23 @@ fun LibraryScreen(
                     onClick = { showFavorites = !showFavorites },
                     label = { Text("Favorites") }
                 )
+            }
+            if (allTags.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = 12.dp, end = 12.dp, top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    allTags.forEach { tag ->
+                        FilterChip(
+                            selected = tagFilter == tag,
+                            onClick = { tagFilter = if (tagFilter == tag) null else tag },
+                            label = { Text(tag) }
+                        )
+                    }
+                }
             }
             BookshelfGrid(books, onOpenBook, repository, Modifier.fillMaxSize())
         }
@@ -251,7 +278,8 @@ private fun ShelfRow(shelf: List<Book>, onOpen: (Long) -> Unit) {
 private fun statusChips(): List<Pair<String, String>> = listOf(
     BookStatus.WANT to "Want",
     BookStatus.READING to "Reading",
-    BookStatus.FINISHED to "Finished"
+    BookStatus.FINISHED to "Finished",
+    BookStatus.DID_NOT_FINISH to "DNF"
 )
 
 private fun chunkBooks(books: List<Book>, maxWidthDp: Dp): List<List<Book>> {
