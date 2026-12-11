@@ -1,5 +1,5 @@
 # kotlinx.serialization: serializers are looked up through generated companions.
--keepattributes *Annotation*, InnerClasses
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 -dontnote kotlinx.serialization.**
 -keep,includedescriptorclasses class com.miz.alitheiasread.**$$serializer { *; }
 -keepclassmembers class com.miz.alitheiasread.** {

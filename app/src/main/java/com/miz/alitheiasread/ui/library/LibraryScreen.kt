@@ -359,7 +359,10 @@ fun BookshelfGrid(
     }
 
     BoxWithConstraints(modifier) {
-        val shelves = remember(books, maxWidth) { chunkBooks(books, maxWidth) }
+        val shelves = remember(books, maxWidth) {
+            // The LazyColumn below pads Spacing.screen on each side; pack against that.
+            chunkBooks(books, (maxWidth - Spacing.screen * 2).coerceAtLeast(0.dp))
+        }
         val listState = rememberLazyListState()
         val currentShelves by rememberUpdatedState(shelves)
         val attempted = remember { mutableSetOf<Long>() }

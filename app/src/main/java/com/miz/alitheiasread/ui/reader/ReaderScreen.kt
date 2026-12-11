@@ -326,12 +326,17 @@ private fun TextReader(
 
     // First frame has no measured size yet: stays empty, so nothing divides by
     // zero and the pager falls back to a single blank page.
-    // ponytail: pagination measures the whole book on the composition thread
-    // (~1 pass per page). Move to incremental/background paging if multi-MB
-    // files start to jank on open.
-    val starts = remember(text, widthPx, heightPx, style, fontScale) {
-        if (widthPx <= 0 || heightPx <= 0) emptyList()
-        else paginatePages(text, widthPx, heightPx, style, measurer)
+    // One measure pass per page over the whole book, so keep it off the main thread.
+    val starts by produceState(
+        initialValue = emptyList<Int>(),
+        text, widthPx, heightPx, style, fontScale
+    ) {
+        value = if (widthPx <= 0 || heightPx <= 0) emptyList()
+        else withContext(Dispatchers.Default) {
+            // A cancelled run does not stop mid-loop, so serialise to keep the
+            // shared TextMeasurer single-threaded.
+            PaginationLock.withLock { paginatePages(text, widthPx, heightPx, style, measurer) }
+        }
     }
     val pageCount = starts.size.coerceAtLeast(1)
     // Character offset of the page on screen; survives rotation and re-pagination.
@@ -447,6 +452,8 @@ private fun PageIndicator(page: Int, pageCount: Int, modifier: Modifier = Modifi
         )
     }
 }
+
+private val PaginationLock = Mutex()
 
 private fun paginatePages(
     text: String,
