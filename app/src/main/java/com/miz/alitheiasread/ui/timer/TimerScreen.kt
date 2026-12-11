@@ -1,5 +1,6 @@
 package com.miz.alitheiasread.ui.timer
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,9 +41,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.miz.alitheiasread.data.BookRepository
 import com.miz.alitheiasread.data.ReadingSession
 import com.miz.alitheiasread.ui.components.formatDuration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+/** Wall-clock elapsed time for a paused/accumulated session plus the current run segment. */
+fun elapsedMs(accumulatedMs: Long, runStartedAt: Long, now: Long, running: Boolean): Long =
+    if (running) accumulatedMs + (now - runStartedAt).coerceAtLeast(0L) else accumulatedMs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,25 +60,54 @@ fun TimerScreen(
     val book by repository.observeBook(bookId).collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
 
-    var running by remember { mutableStateOf(false) }
-    var startedAt by remember { mutableLongStateOf(0L) }
-    var elapsedMs by remember { mutableLongStateOf(0L) }
-    var showSave by remember { mutableStateOf(false) }
-    var pagesText by remember { mutableStateOf("") }
+    var running by rememberSaveable { mutableStateOf(false) }
+    var accumulatedMs by rememberSaveable { mutableStateOf(0L) }
+    var runStartedAt by rememberSaveable { mutableStateOf(0L) }
+    var sessionStartedAt by rememberSaveable { mutableStateOf(0L) }
+    var pagesText by rememberSaveable { mutableStateOf("") }
+    var showSave by rememberSaveable { mutableStateOf(false) }
+    var showLeave by rememberSaveable { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
+    // Only runs while the timer does; cancelled when paused or when this screen leaves.
     LaunchedEffect(running) {
         while (running) {
+            nowMs = System.currentTimeMillis()
             delay(1000)
-            elapsedMs = System.currentTimeMillis() - startedAt
         }
     }
+
+    val elapsed = elapsedMs(accumulatedMs, runStartedAt, nowMs, running)
+    val hasSession = running || accumulatedMs > 0
+
+    fun pause() {
+        accumulatedMs = elapsedMs(accumulatedMs, runStartedAt, System.currentTimeMillis(), true)
+        running = false
+    }
+
+    fun start() {
+        val now = System.currentTimeMillis()
+        if (sessionStartedAt == 0L) sessionStartedAt = now
+        runStartedAt = now
+        running = true
+    }
+
+    fun leave() {
+        if (saving) return
+        if (hasSession) showLeave = true else onBack()
+    }
+
+    BackHandler(enabled = saving) { }
+    BackHandler(enabled = !saving && !showSave && !showLeave && hasSession) { showLeave = true }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(book?.title ?: "Timer") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { leave() }, enabled = !saving) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -85,26 +121,21 @@ fun TimerScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.weight(1f))
-            Text(formatHms(elapsedMs), style = MaterialTheme.typography.displayLarge)
+            Text(formatHms(elapsed), style = MaterialTheme.typography.displayLarge)
             Text(
-                if (running) "Reading..." else if (elapsedMs > 0) "Paused" else "Ready",
+                if (running) "Reading..." else if (elapsed > 0) "Paused" else "Ready",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 when {
-                    running -> OutlinedButton(onClick = { running = false }) { Text("Pause") }
-                    elapsedMs > 0 -> {
-                        OutlinedButton(
-                            onClick = {
-                                startedAt = System.currentTimeMillis() - elapsedMs
-                                running = true
-                            }
-                        ) { Text("Resume") }
-                        Button(onClick = { showSave = true }) { Text("Done") }
+                    running -> OutlinedButton(onClick = { pause() }) { Text("Pause") }
+                    accumulatedMs > 0 -> {
+                        OutlinedButton(onClick = { start() }) { Text("Resume") }
+                        Button(onClick = { saveFailed = false; showSave = true }) { Text("Done") }
                     }
-                    else -> Button(onClick = { startedAt = System.currentTimeMillis(); running = true }) { Text("Start") }
+                    else -> Button(onClick = { start() }) { Text("Start") }
                 }
             }
             Spacer(Modifier.height(40.dp))
@@ -113,41 +144,79 @@ fun TimerScreen(
 
     if (showSave) {
         AlertDialog(
-            onDismissRequest = { showSave = false },
+            onDismissRequest = { if (!saving) showSave = false },
             title = { Text("Save reading session") },
             text = {
                 Column {
-                    Text("Read time: ${formatDuration(elapsedMs)}")
+                    Text("Read time: ${formatDuration(accumulatedMs)}")
                     OutlinedTextField(
                         value = pagesText,
-                        onValueChange = { pagesText = it },
+                        onValueChange = { pagesText = it.filter { c -> c.isDigit() } },
                         label = { Text("Pages read") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (saveFailed) {
+                        Text(
+                            "Couldn't save the session. Try again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = !saving,
                     onClick = {
+                        saving = true
+                        saveFailed = false
                         scope.launch {
-                            repository.addSession(
-                                ReadingSession(
-                                    bookId = bookId,
-                                    startedAtMs = startedAt,
-                                    durationMs = elapsedMs,
-                                    pagesRead = pagesText.toIntOrNull() ?: 0
+                            try {
+                                repository.addSession(
+                                    ReadingSession(
+                                        bookId = bookId,
+                                        startedAtMs = sessionStartedAt,
+                                        durationMs = accumulatedMs,
+                                        pagesRead = pagesText.toIntOrNull() ?: 0
+                                    )
                                 )
-                            )
+                                showSave = false
+                                onBack()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                saving = false
+                                saveFailed = true
+                            }
                         }
-                        showSave = false
-                        onBack()
                     }
-                ) { Text("Save") }
+                ) { Text(if (saving) "Saving..." else "Save") }
             },
             dismissButton = {
-                TextButton(onClick = { showSave = false }) { Text("Cancel") }
+                TextButton(onClick = { if (!saving) showSave = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showLeave) {
+        AlertDialog(
+            onDismissRequest = { showLeave = false },
+            title = { Text("Leave without saving?") },
+            text = { Text("You have unsaved reading time.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLeave = false
+                        if (running) pause()
+                        saveFailed = false
+                        showSave = true
+                    }
+                ) { Text("Save session") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeave = false; onBack() }) { Text("Discard") }
             }
         )
     }
