@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -28,6 +29,28 @@ interface BookDao {
     @Update
     suspend fun update(book: Book)
 
+    @Query("UPDATE books SET note = :note WHERE id = :id")
+    suspend fun updateNote(id: Long, note: String)
+
+    @Query("UPDATE books SET review = :review WHERE id = :id")
+    suspend fun updateReview(id: Long, review: String)
+
+    @Query("UPDATE books SET position = :position, progress = :progress WHERE id = :id")
+    suspend fun updateProgress(id: Long, position: Int, progress: Float)
+
     @Delete
     suspend fun delete(book: Book)
+
+    @Query("DELETE FROM memos WHERE bookId = :bookId")
+    suspend fun deleteMemosForBook(bookId: Long)
+
+    @Query("DELETE FROM reading_sessions WHERE bookId = :bookId")
+    suspend fun deleteSessionsForBook(bookId: Long)
+
+    @Transaction
+    suspend fun deleteCascade(book: Book) {
+        deleteMemosForBook(book.id)
+        deleteSessionsForBook(book.id)
+        delete(book)
+    }
 }

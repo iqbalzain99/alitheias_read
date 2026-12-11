@@ -21,7 +21,9 @@ data class OpenLibraryDoc(
     @SerialName("author_name") val authorName: List<String> = emptyList(),
     @SerialName("cover_i") val coverId: Long? = null,
     @SerialName("has_fulltext") val hasFulltext: Boolean = false,
-    val ia: List<String> = emptyList()
+    val ia: List<String> = emptyList(),
+    @SerialName("number_of_pages_median") val pagesMedian: Int? = null,
+    val isbn: List<String> = emptyList()
 ) {
     val author: String get() = authorName.firstOrNull() ?: "Unknown"
 
@@ -39,7 +41,8 @@ interface OpenLibraryService {
     suspend fun search(
         @Query("q") query: String,
         @Query("limit") limit: Int = 10,
-        @Query("fields") fields: String = "key,title,author_name,cover_i,has_fulltext,ia"
+        @Query("fields") fields: String =
+            "key,title,author_name,cover_i,has_fulltext,ia,number_of_pages_median,isbn"
     ): OpenLibraryResponse
 }
 

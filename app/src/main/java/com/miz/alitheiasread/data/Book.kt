@@ -42,5 +42,6 @@ data class Book(
     val startedAt: Long? = null,
     val finishedAt: Long? = null,
     val totalReadingTimeMs: Long = 0,
-    val pageCount: Int = 0
+    val pageCount: Int = 0,
+    val isbn: String? = null
 )

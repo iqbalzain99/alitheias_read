@@ -51,7 +51,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
 import kotlin.math.min
 
 data class ReaderState(
@@ -66,7 +70,8 @@ data class ReaderState(
 class ReaderViewModel(
     private val repo: BookRepository,
     private val bookId: Long,
-    private val contentResolver: ContentResolver
+    private val contentResolver: ContentResolver,
+    private val cacheDir: File
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ReaderState())
@@ -75,6 +80,8 @@ class ReaderViewModel(
     private var book: Book? = null
     private var renderer: PdfRenderer? = null
     private val okHttp = OkHttpClient()
+    private var lastPosition = -1
+    private var lastProgress = -1f
 
     init {
         load()
@@ -88,6 +95,8 @@ class ReaderViewModel(
                 return@launch
             }
             book = b
+            lastPosition = b.position
+            lastProgress = b.progress
             _state.update { it.copy(title = b.title, initialPosition = b.position) }
             if (b.format == BookFormat.PDF) loadPdf(b) else loadText(b)
         }
@@ -108,7 +117,7 @@ class ReaderViewModel(
     private suspend fun loadText(b: Book) = withContext(Dispatchers.IO) {
         try {
             val text = if (b.source == BookSource.API) {
-                b.readUrl?.let { download(it) } ?: throw IOException("No text URL")
+                b.readUrl?.let { downloadText(it) } ?: throw IOException("No text URL")
             } else {
                 b.fileUri?.let { readUri(it) } ?: throw IOException("No file")
             }
@@ -118,18 +127,30 @@ class ReaderViewModel(
         }
     }
 
-    private fun download(url: String): String {
+    private fun downloadText(url: String): String {
+        val cached = File(cacheDir, ReaderText.fileName(url))
+        if (cached.isFile && cached.length() > 0) {
+            return cached.inputStream().use { ReaderText.readText(it) }
+        }
         val secure = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
         val request = Request.Builder().url(secure).build()
-        okHttp.newCall(request).execute().use { resp ->
+        val text = okHttp.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-            return resp.body?.string() ?: ""
+            val body = resp.body ?: throw IOException("Empty response")
+            if (body.contentLength() > ReaderText.MAX_BYTES) throw IOException(ReaderText.TOO_LARGE)
+            body.byteStream().use { ReaderText.readText(it) }
         }
+        runCatching {
+            val tmp = File(cacheDir, cached.name + ".tmp")
+            tmp.writeText(text, Charsets.UTF_8)
+            if (!tmp.renameTo(cached)) tmp.delete()
+        }
+        return text
     }
 
     private fun readUri(uriString: String): String {
         val uri = Uri.parse(uriString)
-        return contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        return contentResolver.openInputStream(uri)?.use { ReaderText.readText(it) }
             ?: throw IOException("Cannot read file")
     }
 
@@ -154,8 +175,10 @@ class ReaderViewModel(
 
     fun savePosition(position: Int, progress: Float) {
         val b = book ?: return
-        if (b.position == position && b.progress == progress) return
-        viewModelScope.launch { repo.update(b.copy(position = position, progress = progress)) }
+        if (position == lastPosition && progress == lastProgress) return
+        lastPosition = position
+        lastProgress = progress
+        repo.saveProgress(b.id, position, progress)
     }
 
     override fun onCleared() {
@@ -172,7 +195,7 @@ fun ReaderScreen(
 ) {
     val context = LocalContext.current
     val vm: ReaderViewModel = viewModel {
-        ReaderViewModel(repository, bookId, context.contentResolver)
+        ReaderViewModel(repository, bookId, context.contentResolver, context.cacheDir)
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -260,5 +283,29 @@ private fun PdfReader(
                     .padding(8.dp)
             )
         }
+    }
+}
+
+internal object ReaderText {
+    const val MAX_BYTES = 5 * 1024 * 1024
+    const val TOO_LARGE = "File is too large (max 5 MB)"
+
+    fun fileName(url: String): String {
+        val hash = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        return hash.joinToString("") { "%02x".format(it.toInt() and 0xff) }.take(32) + ".txt"
+    }
+
+    fun readText(input: InputStream): String {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > MAX_BYTES) throw IOException(TOO_LARGE)
+            out.write(buffer, 0, read)
+        }
+        return out.toString("UTF-8")
     }
 }

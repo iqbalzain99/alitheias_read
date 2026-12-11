@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,27 +75,31 @@ fun BookDetailScreen(
 
     val scope = rememberCoroutineScope()
     var showDelete by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf("") }
-    var review by remember { mutableStateOf("") }
+    // Keyed on the loaded book so the null first frame cannot wipe stored text.
+    var note by remember(book?.id) { mutableStateOf(book?.note ?: "") }
+    var review by remember(book?.id) { mutableStateOf(book?.review ?: "") }
     var showMemoDialog by remember { mutableStateOf(false) }
     var memoText by remember { mutableStateOf("") }
 
-    LaunchedEffect(bookId) {
-        note = book?.note ?: ""
-        review = book?.review ?: ""
-    }
     LaunchedEffect(note, bookId) {
         val b = book ?: return@LaunchedEffect
-        if (note != b.note) {
-            delay(500)
-            repository.update(b.copy(note = note))
-        }
+        if (note == b.note) return@LaunchedEffect
+        delay(500)
+        repository.saveNote(bookId, note)
     }
     LaunchedEffect(review, bookId) {
         val b = book ?: return@LaunchedEffect
-        if (review != b.review) {
-            delay(500)
-            repository.update(b.copy(review = review))
+        if (review == b.review) return@LaunchedEffect
+        delay(500)
+        repository.saveReview(bookId, review)
+    }
+    // Debounce must not eat the last keystrokes when the screen goes away.
+    DisposableEffect(bookId) {
+        onDispose {
+            if (book != null) {
+                repository.saveNote(bookId, note)
+                repository.saveReview(bookId, review)
+            }
         }
     }
 
