@@ -401,7 +401,10 @@ private fun TextReader(
     val style = MaterialTheme.typography.bodyLarge.copy(
         fontSize = fontSp.sp,
         lineHeight = (fontSp * lineSpacing).sp,
-        fontFamily = if (serif) FontFamily.Serif else FontFamily.Default
+        fontFamily = if (serif) FontFamily.Serif else FontFamily.Default,
+        // Without this the page sits in a bare Box, where LocalContentColor falls
+        // back to black: invisible ink on the dark background.
+        color = MaterialTheme.colorScheme.onBackground
     )
     val fontScale = LocalDensity.current.fontScale
     val density = LocalDensity.current
@@ -620,7 +623,11 @@ private fun PageIndicator(page: Int, pageCount: Int, modifier: Modifier = Modifi
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
             .padding(horizontal = 20.dp, vertical = 6.dp)
     ) {
-        Text("${page + 1} / $pageCount", style = MaterialTheme.typography.labelMedium)
+        Text(
+            "${page + 1} / $pageCount",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         LinearProgressIndicator(
             progress = { progressForPage(page, pageCount).coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
@@ -712,7 +719,11 @@ private fun PdfReader(
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                 .padding(horizontal = 20.dp, vertical = 4.dp)
         ) {
-            Text("${pagerState.currentPage + 1} / $pageCount", style = MaterialTheme.typography.labelMedium)
+            Text(
+                "${pagerState.currentPage + 1} / $pageCount",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             if (pageCount > 1) {
                 Slider(
                     value = pagerState.currentPage.toFloat(),
